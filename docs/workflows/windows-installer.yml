@@ -1,0 +1,45 @@
+name: windows-installer
+# Builds the Windows installer (.exe) and uploads it as a run artifact.
+# The full gate (coverage, Playwright E2E) stays in check.yml on Ubuntu;
+# this workflow repeats the cheap gates, runs the real npm audit, and is
+# the only place the NSIS installer is actually built -- it cannot be
+# verified on the Linux dev VM. The installer is unsigned, so Windows
+# SmartScreen warns on first run ("More info" -> "Run anyway").
+# No silent-install/launch smoke, deliberately: the app has no readiness
+# or exit hook, so CI could only sleep and check a process is still alive
+# -- a timing-flaky check that proves little, and it cannot be rehearsed
+# from the Linux dev VM. Adding a test-only exit hook to the shipped app
+# to feed CI is a worse trade. First real install is a manual check
+# (PLAN story 8); revisit if a genuine --version/health exit ever exists.
+permissions:
+  contents: read
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npx electron-builder --win nsis --publish never
+        env:
+          # No signing certificate; never go looking for one on the runner.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: storeops-windows-installer
+          path: release/*.exe
+          if-no-files-found: error
