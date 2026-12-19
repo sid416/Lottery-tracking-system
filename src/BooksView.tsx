@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
-import { addBook, bookKey, findGame, loadBooks, localToday, saveBooks, type Book } from './books'
+import {
+  activateBook, addBook, bookKey, findGame, loadBooks, localToday, locationLabel,
+  saveBooks, type Book, type LocationKind,
+} from './books'
 import { loadGames } from './games'
 
 export default function BooksView() {
@@ -8,6 +11,19 @@ export default function BooksView() {
   const [errors, setErrors] = useState<string[]>([])
   const [games] = useState(() => loadGames(localStorage))
   const inputRef = useRef<HTMLInputElement>(null)
+  const [activateKey, setActivateKey] = useState('')
+  const [kind, setKind] = useState<LocationKind>('counter')
+  const [slot, setSlot] = useState('')
+
+  function persist(next: Book[]): boolean {
+    if (!saveBooks(localStorage, next)) {
+      setErrors(['Could not save — storage unavailable or full.'])
+      return false
+    }
+    setBooks(next)
+    setErrors([])
+    return true
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -19,20 +35,29 @@ export default function BooksView() {
       inputRef.current?.select() // next scan overwrites, never appends
       return
     }
-    const next = [...current, result.book]
-    if (!saveBooks(localStorage, next)) {
-      setErrors(['Could not save — storage unavailable or full.'])
+    if (persist([...current, result.book])) {
+      setBarcode('')
+      inputRef.current?.focus()
+    }
+  }
+
+  function activate(e: React.FormEvent) {
+    e.preventDefault()
+    const current = loadBooks(localStorage)
+    const result = activateBook(current, activateKey, kind, slot, localToday())
+    if ('errors' in result) {
+      setBooks(current)
+      setErrors(result.errors)
       return
     }
-    setBooks(next)
-    setBarcode('')
-    setErrors([])
-    inputRef.current?.focus()
+    if (persist(result.books)) setActivateKey('')
   }
+
+  const inventory = books.filter((b) => b.status === 'inventory')
 
   return (
     <section>
-      <h2>Add books</h2>
+      <h2>Add / activate books</h2>
       <form onSubmit={submit} noValidate>
         <label>
           Book barcode
@@ -45,18 +70,45 @@ export default function BooksView() {
             placeholder="1975-111222-000"
           />
         </label>
-        {errors.length > 0 && (
-          <div role="alert">
-            {errors.map((err) => (
-              <p key={err}>{err}</p>
-            ))}
-          </div>
-        )}
         <button type="submit">Add to stock</button>
       </form>
+      <form onSubmit={activate} noValidate>
+        <label>
+          Book to activate
+          <select value={activateKey} onChange={(e) => setActivateKey(e.target.value)}>
+            <option value="">Choose a book…</option>
+            {inventory.map((b) => (
+              <option key={bookKey(b)} value={bookKey(b)}>
+                {b.gameNumber} · {findGame(games, b.gameNumber)?.name ?? '?'} · serial {b.serial.slice(0, 3)} {b.serial.slice(3)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Location
+          <select value={kind} onChange={(e) => setKind(e.target.value as LocationKind)}>
+            <option value="counter">Counter bin</option>
+            <option value="black">Black machine</option>
+            <option value="green">Green machine</option>
+          </select>
+        </label>
+        <label>
+          Slot
+          <input value={slot} maxLength={3} onChange={(e) => setSlot(e.target.value)} />
+        </label>
+        <button type="submit">Put on sale</button>
+      </form>
+      {errors.length > 0 && (
+        <div role="alert">
+          {errors.map((err) => (
+            <p key={err}>{err}</p>
+          ))}
+        </div>
+      )}
+      <p>Active books: {books.filter((b) => b.status === 'active').length}</p>
       <table>
         <thead>
-          <tr><th>Game</th><th>Name</th><th>Serial</th><th>Received</th><th>Status</th></tr>
+          <tr><th>Game</th><th>Name</th><th>Serial</th><th>Received</th><th>Status</th><th>Location</th><th>Ticket</th></tr>
         </thead>
         <tbody>
           {books.map((b) => (
@@ -66,6 +118,8 @@ export default function BooksView() {
               <td>{b.serial}</td>
               <td>{b.receivedDate}</td>
               <td>{b.status}</td>
+              <td>{locationLabel(b.location)}</td>
+              <td>{b.currentTicket ?? b.receivedTicket}</td>
             </tr>
           ))}
         </tbody>

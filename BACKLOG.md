@@ -21,7 +21,7 @@ customer or store data.
   - Unknown game number rejected with error; duplicate book rejected.
   - Malformed barcode rejected with error; nothing saved.
 
-- [ ] **Story 3: Activate books** — put an inventory book on sale.
+- [x] **Story 3: Activate books** — put an inventory book on sale.
   - Choose an inventory book and a location: counter bin, black machine,
     or green machine (with slot/bin number).
   - Only inventory books can be activated; occupied location rejected.

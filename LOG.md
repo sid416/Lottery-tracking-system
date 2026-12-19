@@ -58,3 +58,21 @@
   Dependency risk unverified until CI/Sid's PC.
 - **Lesson:** normalization must happen at load, not only at input — legacy
   spellings of the same game are a data-integrity bug, not a display bug.
+
+## Story 3: Activate books — Dec 19, 2026
+
+- **Tests first:** unit/UI/E2E RED (no activateBook, no activate form).
+- **Review:** code 0 CRITICAL, 2 HIGH, 2 MEDIUM; security 0 CRITICAL/HIGH/
+  MEDIUM, 3 LOW. Fixed: E2E strict-mode cell selector (new test), off-by-one
+  in game-shrink guard (active current ticket must exist; completed 60 still
+  allows 60), duplicate active locations and current<starting dropped on
+  load, slot numbering defined row-major 4 columns and shown as R/C
+  (slot 7 = R2C3), kind validated in domain, stored location whitelisted.
+  Existing story-2 E2E broke because the activate dropdown also contained
+  the serial text; fixed in the app (serial shown grouped), test untouched.
+- **Gates:** typecheck, lint PASS; **39/39 tests**; coverage lines **91.37%**
+  (baseline 89.47 -> 91.37); E2E **3/3**. `npm audit` still 403
+  `policy_denied` in this VM, gate not edited, dependency risk unverified
+  until CI/Sid's PC.
+- **Lesson:** define numbering conventions (row-major slots) the day data is
+  first stored, not when the board is drawn.

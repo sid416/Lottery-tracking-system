@@ -1,40 +1,27 @@
-# Plan — Story 2: Add books
+# Plan — Story 3: Activate books
 
-Planner note (honesty): no ECC planner agent exists here. This plan follows
-the ported ECC skills (`ecc_tdd_workflow`, `ecc_coding_standards`).
+Ported ECC skills, not ECC agents (same honesty note as before).
 
 ## Assumptions (explicit)
-- Barcode `game-serial-ticket`: serial 6 digits, ticket 3 digits zero-based.
-  Printed game may carry a leading zero (`01975`) that the system/scanner
-  drops (`1975`); parser normalizes leading zeros on the game number only.
-- Dashes optional. Undashed is unambiguous only at fixed lengths: 13 digits
-  (4-digit game) or 14 (5-digit game) = game + 6 serial + 3 ticket. Other
-  lengths are malformed, never guessed.
-- Game numbers digits-only (recommended Dec 19, Sid did not object), applied
-  in `validateGame` with leading-zero normalization; story-1 tests already
-  use digit numbers, so no existing test changes. Sane caps added with it
-  (number <=10 digits, name <=80, price <=$1,000, tickets/book <=1,000).
-- A delivered book's scanned ticket must exist in the book
-  (`ticket < ticketsPerBook`); a scan of 060 on a 60-ticket book is an error,
-  not inventory.
-- Duplicate = same normalized game + serial, whatever ticket was scanned.
-- Persistence: `localStorage` repository in `src/books.ts`, same corrupt-data
-  backup pattern as games. No backend, no router library: view switching in
-  `App` with buttons + Alt+1/Alt+2 (F-keys fight the browser).
-- Scanner = keyboard + Enter, so one focused text input in a form is the
-  whole integration; typing the same barcode is the fallback.
+- Locations from Sid's store: counter bins 1-68, black machine slots 1-24
+  (6x4), green machine slots 1-28 (7x4). Slot is one number for now; the
+  row/column board is story 10, which can derive R/C from the number.
+- Only an inventory book can be activated; a location held by an ACTIVE book
+  is occupied (completed books free their location).
+- Starting ticket = the ticket scanned on delivery (`receivedTicket`), never
+  assumed 000 — a mid-book delivery stays honest. `currentTicket` starts
+  there too; it is story 4's "yesterday" number.
+- Same screen as Add books, like JMSC's Add/Activate: scan box on top,
+  activate form below, book chosen from an inventory list (the find/search
+  fallback when a barcode will not read).
+- No drop amount / other payouts anywhere (Sid, Dec 19).
 
-## Interfaces first
-- `normalizeGameNumber(text): string | null` (games.ts)
-- `parseBarcode(text): { gameNumber, serial, ticket } | null`
-- `Book { gameNumber, serial, status, receivedDate, receivedTicket }`
-- `addBook(books, games, barcodeText, date): { book } | { errors }`
-- `loadBooks(storage)`, `saveBooks(storage, books)`
+## Interfaces
+- `Location { kind: 'counter'|'black'|'green', slot: number }`, `LOCATION_LIMITS`
+- `locationLabel(loc)`, `activateBook(books, key, kind, slotText, date)`
+- Book gains optional `location, activatedDate, startingTicket, currentTicket`;
+  loader validates them and requires them for active books.
 
-## Steps, each with a check
-1. Unit + UI tests and one Playwright E2E from the AC. Check: RED first.
-2. Implement `src/books.ts`, `src/BooksView.tsx`, nav in `App`.
-3. Fresh-subagent code + security review; fix HIGH/CRITICAL.
-4. `npm run check`; coverage must not drop (npm audit 403 in this VM is
-   reported, never worked around).
-5. Commit, check story off, LOG.md reflection.
+## Steps
+1. Unit + UI + E2E tests from AC, RED first. 2. Build. 3. Fresh reviews,
+fix HIGH/CRITICAL. 4. `npm run check` (audit 403 reported). 5. Commit + LOG.
