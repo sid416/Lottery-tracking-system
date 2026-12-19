@@ -121,3 +121,11 @@
 - **Gates:** **161/161**, coverage **96.94%**, E2E **7/7**. npm audit 403 VM.
 - **Open:** inventory whole-book sales? Currently inactive rejected. Cancels gross/net and register total still open.
 - **Lesson:** recovery is its own state transition, not quoting again.
+
+## Story 8: Desktop packaging (Windows) — Dec 19, 2026
+
+- **Sid decision:** approved downloadable Windows desktop app; inserted as story 8, unbuilt stories renumbered 9-12.
+- Electron + electron-builder NSIS (per-user, data preserved), userData JSON file behind same StorageLike interface, atomic temp+fsync+rename, daily backups 14, export/import with counts confirm, corrupt fail-closed + restore. Secure: contextIsolation, sandbox, no Node/remote, CSP, IPC exact key allowlist, paths only in main dialogs.
+- **Review:** fresh subagents ported ECC skills not agents; 1 HIGH (failed restore could delete data file) fixed + mediums (empty import, atomic backup/export, size caps, CI permissions, publish never, draft save errors visible).
+- **Verified locally:** 196/196 tests, coverage 97.02% (src only; electron storage unit-tested, main/preload smoke), E2E 8/8, real Electron Linux/Xvfb smoke, linux builder dir packaging. **CI/Windows only, NOT verified:** NSIS .exe, install/upgrade/uninstall, SmartScreen (unsigned: More info -> Run anyway), real npm audit (VM 403). No exe faked. Windows workflow windows-latest uploads installer artifact.
+- **Lesson:** restore paths need the same fail-closed care as write paths.

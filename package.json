@@ -1,7 +1,10 @@
 {
   "name": "storeops",
+  "description": "Lottery store operations tracker: games, books, daily sales, day close.",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "productName": "storeops",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +15,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test:coverage && node scripts/check-coverage.mjs && npm run e2e && npm audit --audit-level=high"
+    "check": "npm run typecheck && npm run lint && npm run test:coverage && node scripts/check-coverage.mjs && npm run e2e && npm audit --audit-level=high",
+    "desktop": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -29,6 +34,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
@@ -37,5 +44,28 @@
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.3",
     "vitest": "^5.1.2"
+  },
+  "build": {
+    "appId": "local.storeops.app",
+    "productName": "storeops",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true
+    }
   }
 }

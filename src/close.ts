@@ -37,7 +37,7 @@ const MAX_TICKETS = 1_000_000
  * future-dated records do not. Activated after D was not on sale on D;
  * inventory books never block; completed books are judged separately by
  * completedBookIssues (a book completed after D is not silently resolved).
- * Story 9 expiry must revisit this.
+ * Story 10 expiry must revisit this.
  */
 export function unresolvedBooks(books: Book[], sales: SaleEntry[], date: string): Book[] {
   const counted = new Set(sales.filter((e) => e.date === date).map(bookKey))

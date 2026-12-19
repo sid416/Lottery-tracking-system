@@ -9,11 +9,12 @@ import {
   type GameInput,
 } from './games'
 import { gameEditConflict, loadBooks } from './books'
+import { appStorage } from './storage'
 
 const EMPTY: GameInput = { number: '', name: '', price: '', ticketsPerBook: '' }
 
 export default function GamesView() {
-  const [games, setGames] = useState<Game[]>(() => loadGames(localStorage))
+  const [games, setGames] = useState<Game[]>(() => loadGames(appStorage))
   const [form, setForm] = useState<GameInput>(EMPTY)
   const [editing, setEditing] = useState<string | undefined>()
   const [errors, setErrors] = useState<string[]>([])
@@ -21,7 +22,7 @@ export default function GamesView() {
   function submit(e: React.FormEvent) {
     e.preventDefault()
     // Re-read storage so a second tab's games are not silently overwritten.
-    const current = loadGames(localStorage)
+    const current = loadGames(appStorage)
     if (editing && !current.some((g) => g.number === editing)) {
       setGames(current)
       setErrors(['That game no longer exists. List refreshed.'])
@@ -33,7 +34,7 @@ export default function GamesView() {
       return
     }
     if (editing) {
-      const conflict = gameEditConflict(loadBooks(localStorage), editing, result.game)
+      const conflict = gameEditConflict(loadBooks(appStorage), editing, result.game)
       if (conflict) {
         setErrors([conflict])
         return
@@ -42,7 +43,7 @@ export default function GamesView() {
     const next = editing
       ? current.map((g) => (g.number === editing ? result.game : g))
       : [...current, result.game]
-    if (!saveGames(localStorage, next)) {
+    if (!saveGames(appStorage, next)) {
       setErrors(['Could not save — storage unavailable or full.'])
       return
     }

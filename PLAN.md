@@ -1,147 +1,238 @@
-# Plan — Story 7: Book sale
+# Plan — Story 8: Desktop packaging (Windows)
 
-Ported ECC skills (tdd-workflow, verification-loop etc.), not ECC agents.
-Sample data only. Money is integer cents everywhere. No Other Payouts,
-no Drop Amount (Sid does not use them).
+Sid approved Dec 19, 2026: downloadable Windows installer (.exe), data in a
+local file with backups/export, surviving updates. Unbuilt stories renumber
+8-11 → 9-12 (the two "Story 9 undo/expiry" code comments updated to 10;
+LOG history left as written). Ported ECC skills, not ECC agents. Sample
+data only. No existing test, gate script, or existing CI edited; one NEW
+workflow file.
 
 ## Assumptions (explicit)
 
-- **Active books only.** Unknown, inventory, and already-completed books
-  are rejected with a visible error. **Question for Sid:** in the real
-  store, does a whole-book sale ever come straight from inventory (a
-  customer buys an unopened book that was never put on sale)? This story
-  follows the parent spec (inactive rejected) — an inventory book must be
-  activated first, then sold. If Sid says inventory book sales happen,
-  that is a deliberate follow-up (starting ticket, location, and day-close
-  accounting all change), not a silent loosening here.
-- **Whole REMAINING book, never the full book value.** Remaining =
-  `ticketsPerBook − currentTicket` (zero-based tickets, current = next to
-  sell), revenue = remaining × price, price snapshotted into the record,
-  integer cents. Example: $5, 60 tickets, current 039 → 21 tickets,
-  $105.00. Zero or negative remaining (current at/past the ending) is
-  impossible for a sale and is rejected.
-- **Distinguishable record:** a sale-history entry with
-  `kind: 'book-sale'`, `lastTicket = currentTicket`,
-  `currentTicket = ticketsPerBook`, `sold = remaining`. The storage
-  validator accepts it only with `sold > 0` and its deterministic ID
-  (`book-sale:<key>`) — a `book-sale` row under any other ID is not one
-  this app wrote (this also keeps story 5's bogus-kind test honest
-  without editing it); story 4
-  records without `kind` still load as scans (back-compat, tested). A
-  book sale is never a session-draft entry — the draft loader drops
-  `book-sale` rows, so a crafted/damaged draft containing one fails
-  closed as damaged data instead of submitting through Sales entry.
-- **`book-sale` is a final sale everywhere `completed` is.** One shared
-  `isFinalSale` in `sales.ts` drives: `commitSales` (book completed,
-  location freed), `historyConflict` (a second final sale of either kind
-  aborts), and story 6's `completedBookIssues`. Consequences, tested:
-  day-close instant total includes the book sale dated D; a book sold on
-  D is resolved on D; sold before D is resolved; sold *after* D with no
-  D record gives the explicit completed-after-D warning (never silent,
-  never a permanent block); completed with no/two final sales still
-  blocks as damaged. Without this, story 6 would call every book-sold
-  book damaged data forever.
-- **Scan mismatch is rejected, never absorbed.** The scanned ticket must
-  equal the book's recorded current ticket. A higher scan means uncounted
-  ordinary sales; a lower one means the wrong book or bad data. Selling
-  from the scanned number would silently re-attribute those tickets to
-  the book sale (or vanish them); selling from the recorded number would
-  charge for tickets already gone. So: visible error naming both numbers
-  and telling the user to count the book in Sales entry first, submit,
-  then sell the book. The Find Ticket path has no ticket to mismatch and
-  uses the recorded current ticket.
-- **Find Ticket fallback:** search *active* books by game number, serial,
-  or game name (case-insensitive; dashes/spaces in a key query ignored).
-  Inventory/completed books never appear. Choosing a result goes to the
-  same confirm step as a scan.
-- **Confirm step, bound to what was shown.** Scan/Find only produces a
-  quote: book, game name, location, date, current ticket, remaining
-  tickets, price, amount. Nothing is written. Cancel does nothing at
-  all. Confirm re-loads fresh storage and compares a snapshot of
-  everything the figures depend on (date, the book record, the game
-  record, the book's history, whether the day is closed, any draft entry
-  for the book) — the story 5/6 lesson. Any change (another tab counted
-  or completed the book, edited the price, closed the day, drafted the
-  book) aborts, sells nothing, refreshes the screen, and requires a
-  fresh scan/quote. The snapshot is checked again immediately before
-  writing. Changing the date or inputs withdraws a pending quote.
-  **Multi-tab atomicity deferred** (as story 6): sequential tabs are
-  covered by the fresh checks; localStorage has no lock, so truly
-  simultaneous saves are not claimed atomic.
-- **Date:** defaults to today (local), selectable, with the same rules as
-  sales entry: real calendar date, not future, not before activation,
-  not before the book's latest history record, and a closed day is
-  locked. A missing/invalid activation date on an active book is damaged
-  data and blocks (the pre-activation rule cannot be checked without
-  it). Same-day earlier scans are fine: the book sale starts where the
-  last submitted scan ended (adjacent ranges; a zero-sale scan that day
-  is fine too).
-- **Draft interplay.** An unsubmitted draft containing an entry for this
-  book (scan or completed, any date — the draft is single-slot) blocks
-  the book sale visibly: those counted tickets are not in history yet, so
-  "remaining" would be wrong and the draft would double-count or orphan.
-  Submit or remove that entry first. A draft for other books, even dated
-  the sale day, does not block: it cannot change this book's figures,
-  day close still blocks on that draft, and the draft's own submit
-  re-checks its unscanned set against fresh storage (story 5).
-- **No double sale.** The entry ID is deterministic (`book-sale:<key>`),
-  history conflicts abort (second final sale either kind, overlapping
-  ticket ranges — e.g. history already past the book's current ticket,
-  same ID with different numbers), an already-completed book is
-  rejected, and re-confirming a stale quote aborts on the snapshot. The
-  one allowed repeat is recovery: if the sale saved but the book update
-  failed, re-scanning the same book/date produces the identical entry,
-  and confirming completes the book without appending a second record.
-- **Damaged data fails closed** (`damagedDataError`, story 6): damaged
-  books/sales/closes/draft block quoting and confirming, visibly. A
-  missing game blocks too (no price, no sale).
-- Location is freed on sale (the slot/bin can be reused immediately).
-  No undo here — story 9, with a reversal/audit record, as story 5 noted.
+- **Electron + electron-builder, NSIS, per-user.** `appId
+  local.storeops.app` (no domain invented), `productName storeops`,
+  version bumped 0.0.0 → 0.1.0 so the installer is not "Setup 0.0.0".
+  Per-user install (no admin prompt), directory choosable,
+  `deleteAppDataOnUninstall: false` — data lives in `%APPDATA%\storeops`
+  (Electron userData), outside the install folder, so installing a newer
+  version over the old one, or uninstalling, never touches it. **Unsigned**:
+  Windows SmartScreen will warn on first run ("More info → Run anyway");
+  code signing needs a paid certificate and is out of scope. Default
+  Electron icon (no .ico asset exists yet). No auto-update: Sid installs
+  new versions manually; an update server is a deliberate later decision.
+- **The installer is built by Windows CI, not this VM.** NSIS cannot be
+  verified on Linux here, and no .exe is faked. Locally verified: storage
+  module, renderer bridge/UI, web build + E2E, config parses. CI-only: the
+  actual NSIS build, install/uninstall behaviour, `npm audit` (403 in this
+  VM, real in CI). Nothing here claims the .exe was run.
+- **Storage abstraction is the existing `StorageLike`, not a rewrite.**
+  Every repository already takes `getItem/setItem`; views currently pass
+  `localStorage` directly. New `src/storage.ts` resolves one `appStorage`
+  (desktop bridge if the preload exposed one, else `localStorage`) and the
+  views pass that instead — a name swap per call site, no domain change.
+  Web behaviour, keys, and values are byte-identical to before.
+- **Synchronous IPC (`ipcRenderer.sendSync`), deliberately.** The domain's
+  fail-closed design depends on synchronous fresh reads (re-load storage,
+  compare snapshot, then write — stories 5-7) and on a write that has
+  either durably happened or thrown before the UI says "saved"
+  (`saveX` returns boolean from a catch). An async cache would break both:
+  "fresh" reads would be renderer memory, and a crash could lose a sale the
+  UI confirmed. sendSync blocks the renderer for one small local file
+  operation in a single-window app; that is the honest trade. Errors cross
+  IPC as `{ok:false,error}` and the preload re-throws, so existing catches
+  behave exactly as they do for localStorage quota errors. **Scaling
+  limit, stated:** every `setItem` rewrites the whole JSON file. At ~100
+  books/day the sales history grows a few MB/year, so this is fine for
+  years, not forever; SQLite is the revisit if writes ever feel slow.
+- **Single instance, single window.** `requestSingleInstanceLock`: a second
+  launch focuses the first. Main holds the data in memory (loaded once,
+  written whole), so two processes would silently overwrite each other —
+  and the localStorage multi-tab caveats of stories 6-7 simply disappear
+  on desktop. Editing the JSON file by hand while the app runs is
+  overwritten on the next save; that is documented, not guarded.
+- **Data file:** `userData/storeops-data.json`,
+  `{app:'storeops', version:1, data:{key: string}}` — values are the exact
+  strings the repositories already serialize, so export/import and the web
+  build speak the same language and no domain validator is duplicated.
+  Writes are atomic: write temp file in the same folder, fsync, rename
+  over the data file. A crash before the rename leaves the previous good
+  file; a leftover temp file is ignored.
+- **Daily backups:** `userData/backups/storeops-YYYY-MM-DD.json` (local
+  date), created before the first write of a day if today's
+  is missing (no write that day, no backup needed: the data did not change) — i.e. it captures the state as the day began, which is the
+  state worth restoring. Keep the newest 14, prune older (only files
+  matching the daily pattern are ever deleted). First run (no data file)
+  makes no backup of nothing.
+- **Corrupt fails closed, visibly.** An unreadable/invalid data file is
+  never treated as an empty store and never overwritten: every storage
+  operation throws, and the app shows a blocking error screen (no views —
+  an empty-looking store is how real data gets re-entered over good data)
+  offering explicit **Restore latest backup** or **Import**. Restore
+  preserves the corrupt file as `storeops-data.corrupt-<timestamp>.json`
+  first, then atomically writes the newest valid daily backup. No silent
+  auto-restore: it could quietly drop today's sales.
+- **Export/import, desktop buttons only.** Web export is easy to want and
+  out of scope; the desktop app is where real data will live. Dialogs run
+  in main; the renderer never supplies a path to read/write (it sees only
+  a result message). Import validates before touching anything: size cap,
+  JSON object, `app`/`version` exact, only known top-level fields, every
+  key allowlisted, every value a string under cap, games present, base
+  keys JSON arrays, draft object-or-null (`.backup` raws may legitimately
+  be unparseable, so they are not JSON-checked). Row-level junk is still
+  caught after import by the existing loaders + `damagedDataError`, which
+  fail closed. A native confirm dialog names the replacement, current data
+  is copied to `backups/storeops-before-import-<timestamp>.json` first (a
+  corrupt current file is preserved the same way), then the app reloads.
+  Cancel changes nothing.
+- **IPC allowlist is an exact key set, not a pattern the renderer can
+  stretch:** the four `storeops.*.v1` keys, the sales draft, and their
+  `.backup` / `.backup.latest` variants. No path traversal is possible —
+  keys are object properties in one fixed file, never path segments — and
+  `__proto__`-style keys are rejected by the same set (data object is also
+  null-prototype). Value must be a string ≤ 64 MiB; import file ≤ 128 MiB
+  (generous against years of sales history, bounded against accidents).
+  **Future stories that add a storage key must add it to the allowlist**,
+  or desktop saves will throw visibly (a loud failure, by design).
+- **Renderer lockdown:** `contextIsolation: true`, `nodeIntegration:
+  false`, `sandbox: true`, local `loadFile` only, navigation away from the
+  app page denied, window-open denied, all permission requests denied,
+  and a build-time CSP meta (`default-src 'self'`, `connect-src 'none'`,
+  no objects/base/form-action) — the app makes no network requests, so
+  the CSP says so. Vite `base: './'` so built assets load from `file://`
+  (web build unaffected in practice).
+- **Electron code is plain CommonJS** (`electron/*.cjs`): no second
+  TypeScript build for three files. The pure storage module
+  (`electron/storage.cjs`) has no Electron import and is unit-tested in
+  Node through the existing vitest run (`src/desktopStorage.test.ts` + a
+  `.d.cts` declaration), so it is inside `npm run check` without editing
+  the gate. `main.cjs`/`preload.cjs` are thin wiring and are **not**
+  unit-tested or in coverage (coverage includes `src/**` only) — stated,
+  not hidden; they are exercised only by running the real app.
 
 ## Interfaces
 
-- `src/bookSale.ts`: `searchActiveBooks(books, games, query)`,
-  `quoteBookSale(data, key, date, today, scannedTicket?)`,
-  `quoteBookSaleScan(data, barcode, date, today)`,
-  `confirmBookSale(storage, quote, today)`, `loadBookSaleData(storage)`,
-  `bookSaleSnapshot(...)`
-- `sales.ts`: `kind` gains `'book-sale'`; shared `isFinalSale`
-- `close.ts`: `completedBookIssues` counts both final kinds
-- `BookSaleView` at Alt+5 (Alt+4 stays Day close)
+- `electron/storage.cjs`: `createStore(dir, {now?, fs?})` →
+  `{getItem,setItem,removeItem,storageError,exportText,importText,restoreLatestBackup}`,
+  `ALLOWED_KEYS`, `validateImport(text)` (pure, tested directly)
+- `electron/main.cjs`: window, dialogs, IPC (`storeops:storage` sync
+  get/set/remove/error; `storeops:export|import|restore` invoke)
+- `electron/preload.cjs`: `window.storeopsDesktop` bridge, re-throws IPC errors
+- `src/storage.ts`: `DesktopBridge`, `desktopBridge()`, `resolveStorage()`, `appStorage`
+- `src/DesktopData.tsx`: desktop-only Export/Import (+ Restore when corrupt)
+- `.github/workflows/windows-installer.yml`: windows-latest, npm ci,
+  typecheck/lint/unit tests, `npm audit --audit-level=high` (real there),
+  build, electron-builder NSIS, upload `release/*.exe` artifact.
+  Playwright E2E stays on the existing Ubuntu check workflow (heavy, and
+  the web app it tests is identical). Triggers: push to main + manual, so
+  an installer exists after every merge without tagging.
 
 ## Steps
 
-1. Tests first, confirmed RED: domain (remaining/cents, scan mismatch,
-   unknown/inventory/completed/zero-remaining, date rules, closed day,
-   draft block, history conflicts, search, confirm snapshot/cancel
-   semantics, recovery, validator back-compat, day-close inclusion +
-   completed-after-D warning), UI (scan → confirm → cancel/confirm,
-   Find Ticket, fresh-storage abort, damaged, locked day), one
-   Playwright E2E `e2e/story7.spec.ts`.
-2. Build minimal domain + view. No existing test, gate script, or CI edited.
-3. Gates: typecheck, lint, unit + coverage, E2E. `npm audit` not run
-   (known VM 403); coverage baseline file left untouched for parent.
-4. Leave uncommitted; no LOG/BACKLOG checkoff until independent review.
+1. Tests first, confirmed RED: storage module (round-trip, atomic write /
+   rename failure leaves old file, leftover temp ignored, daily backup
+   creation + 14-day prune + non-backup files untouched, corrupt fails
+   closed + restore preserves corrupt, no-backup restore refused,
+   export/import round-trip, before-import backup, import rejects wrong
+   app/version/unknown key/traversal key/non-string/oversize/empty/
+   non-array base, key allowlist + value cap), renderer (storage
+   resolution, desktop buttons absent on web / present with bridge,
+   export/import messages + reload only on success, corrupt error blocks
+   views), one Playwright E2E `e2e/story8.spec.ts` (web mode: no desktop
+   bridge, no desktop buttons, data still persists across reload, no
+   console errors — honest about not testing Electron).
+2. Build minimal storage + bridge + UI + config + workflow.
+3. Install electron/electron-builder; if the binary download fails in
+   this VM, `--ignore-scripts` and document that CI installs normally.
+4. Gates: typecheck, lint, unit + coverage, E2E, web build. `npm audit`
+   attempted and reported as-is.
+5. Leave uncommitted; no LOG/BACKLOG checkoff until independent review.
 
-## Review fixes (supersede the bullets above where they differ)
+## Build notes (Dec 19, 2026)
 
-- Duplicate-ID sales rows in storage (identical or not) are damaged data,
-  fail-closed; `historyConflict` checks every same-ID row, and any new
-  entry for a book with a final sale aborts (zero-sale scans included) —
-  only re-applying the identical recorded final is allowed.
-  `completedBookIssues` validates finals even when a record dated D exists
-  (counted by ID; duplicate-ID storage is already damaged). Stored entries
-  are bounded (tickets ≤1000, price ≤100000c, amount ≤$1,000,000, ID ≤128,
-  normalized game number).
-- Games are in `damagedDataError`: absent with no books is first run (samples
-  seeded); absent once books exist is damaged and `loadGames` never reseeds
-  over real books; duplicates/invalid dropped rows fail closed.
-- An active book with a final sale blocks day close visibly (section + error).
-  Recovery finishes it from the recorded entry alone — completes the book,
-  frees the location, writes no sales — even if the day is closed or the
-  game's price/size changed (or the game is gone). UI: "Finish recorded
-  sale" in Find Ticket, or scanning the ticket it was sold from.
-- Ticket gap: a book sale requires current = latest history ticket, or the
-  starting ticket with no history; otherwise damaged.
-- Find Ticket requires the typed current ticket from the physical book,
-  exact match like a scan; the list no longer shows the recorded ticket.
+- Unit/UI tests confirmed RED first (2 files, modules missing). The story 8
+  Playwright spec is a web regression guard and passed before the change
+  too -- it proves web mode did not break, it was never a RED test.
+- Electron installed normally in this VM (45.8.2, electron-builder
+  26.18.0), so the real app was smoke-tested on Linux/Xvfb via Playwright
+  (script not in the repo gates; `--no-sandbox` only because the VM runs
+  as root): bridge present, no require/process in the renderer, CSP did
+  not block local assets, game added through the UI landed in the userData
+  JSON and survived relaunch, evil key threw, navigation to https was
+  denied, corrupt file blocked all views and restore worked with the
+  corrupt file preserved, export/import round-tripped with dialogs stubbed
+  in main, invalid import rejected visibly. `electron-builder --linux dir`
+  packaged cleanly (config/files/asar valid). NSIS, install/uninstall,
+  SmartScreen, and `npm audit` remain CI/Windows-only.
+- `eslint.config.js` gained a block linting `electron/**/*.cjs` and the
+  `release` ignore -- a gate strengthening for new files, disclosed; no
+  existing test, gate script, or existing CI was edited.
+- Coverage script auto-raised the baseline 96.94 -> 96.99 on the passing
+  run, as it is designed to do. Electron JS is not in coverage
+  (`src/**` only); storage.cjs is unit-tested, main/preload smoke-tested.
+
+## Review fixes (Dec 19, 2026)
+
+- **A failed restore can no longer delete the data file (was HIGH).**
+  Restore used to *rename* the corrupt file aside, then persist; a persist
+  failure left no data file, and the next launch would have read that as a
+  brand-new empty store. The corrupt file is now **copied** aside and only
+  ever replaced by the atomic persist rename, so every failure leaves the
+  corrupt file in place, still blocking the app, with the backup retryable.
+- **Atomicity is per key, not per operation — stated plainly.** Each
+  `setItem` rewrites the whole file atomically (temp, fsync, rename), but
+  the domain's multi-key operations are not transactions on desktop any
+  more than on the web: sales Submit writes sales, then books, then the
+  draft clear as three separate file writes, and a book sale writes sales
+  then books. A crash or failure between them leaves the earlier key saved
+  and the later one stale. What makes that survivable is the domain design
+  that predates desktop, not the file format: identical entry IDs make a
+  sales retry a no-double-count completion (`appendSales` dedupes,
+  `historyConflict` allows only the identical repeat), a book sale has its
+  explicit recovery path, an active book with a final sale blocks day
+  close visibly, and a stale draft re-submitted over updated books aborts
+  as changed. A real multi-key transaction would mean a new storage
+  interface and domain changes; that is a deliberate future story, not a
+  claim made here.
+- **Restore meets the import bar.** Daily backups now go through
+  `inspectImport` (the `validateImport` shape checks plus non-empty games)
+  instead of the outer-shape parser alone, so an empty, games-less, or
+  misshapen backup is skipped for an older valid one. Import likewise
+  refuses an empty games list — a fresh install's export cannot wipe a
+  real store. `validateImport` remains the shape layer (its existing tests
+  pin that); every path that *replaces* data goes through `inspectImport`.
+  The import confirm dialog now names the file, its game/book/sales/close
+  counts, and its export date (or says none was recorded), so replacing
+  everything is never a blind click. A non-date `exportedAt` is refused.
+- **Daily backup and export are atomic too** (temp + fsync + rename): a
+  crash mid-copy leaves no half-written file wearing a daily backup's or
+  an old export's name — the daily case mattered doubly, since the name
+  existing is what skips today's backup.
+- **Size caps bite earlier and on the whole file.** Data file, backups,
+  and import are size-checked from `stat` before a byte is read (non-files
+  refused too). `persist` caps the serialized whole file at the same
+  128 MiB the reader accepts, thrown before writing: many large keys can
+  no longer add up to a file the app would refuse to reopen, and the
+  failure surfaces like any other failed save.
+- **Failures are visible.** A rejected async IPC call (main died, dialog
+  failed) is an alert in the data panel, not an unhandled rejection;
+  `saveDraft` returns a boolean and Sales entry keeps "the sales draft
+  could not be saved" on screen until a save succeeds, instead of a count
+  the user thinks is safe.
+- **Installer CI/config hardened:** top-level `permissions: contents:
+  read`, checkout `persist-credentials: false`, electron-builder
+  `--publish never` (workflow and `dist:win`), NSIS `allowElevation:
+  false` beside per-user, and the lockfile's own version synced to 0.1.0.
+- **No CI silent-install/launch smoke, decided rather than faked.** The
+  app has no readiness or exit hook, so a Windows runner could only sleep
+  and check a process is still alive — timing-flaky, proves little, and
+  unrehearsable from this Linux VM; shipping a test-only exit hook to feed
+  CI is a worse trade. The reasoning is in the workflow itself. First real
+  install stays a manual check on Sid's PC; revisit only if a genuine
+  health/version exit ever exists.
+- Verified after the fixes: 12 new regression tests
+  (`src/story8Review.test.tsx`, RED first — including persist failing
+  mid-restore with the corrupt file still in place), full unit suite +
+  coverage, E2E, build, and a real Electron launch on Linux/Xvfb with
+  dialogs stubbed in main (import confirm showed filename, counts and
+  export date; atomic export left no temp). `npm audit` is still 403 in
+  this VM and remains CI-real; NSIS/install remains Windows-only.

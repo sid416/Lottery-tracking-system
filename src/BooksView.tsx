@@ -5,19 +5,20 @@ import {
 } from './books'
 import { isClosed, loadCloses } from './close'
 import { loadGames } from './games'
+import { appStorage } from './storage'
 
 export default function BooksView() {
-  const [books, setBooks] = useState<Book[]>(() => loadBooks(localStorage))
+  const [books, setBooks] = useState<Book[]>(() => loadBooks(appStorage))
   const [barcode, setBarcode] = useState('')
   const [errors, setErrors] = useState<string[]>([])
-  const [games] = useState(() => loadGames(localStorage))
+  const [games] = useState(() => loadGames(appStorage))
   const inputRef = useRef<HTMLInputElement>(null)
   const [activateKey, setActivateKey] = useState('')
   const [kind, setKind] = useState<LocationKind>('counter')
   const [slot, setSlot] = useState('')
 
   function persist(next: Book[]): boolean {
-    if (!saveBooks(localStorage, next)) {
+    if (!saveBooks(appStorage, next)) {
       setErrors(['Could not save — storage unavailable or full.'])
       return false
     }
@@ -28,8 +29,8 @@ export default function BooksView() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    const current = loadBooks(localStorage)
-    const result = addBook(current, loadGames(localStorage), barcode, localToday())
+    const current = loadBooks(appStorage)
+    const result = addBook(current, loadGames(appStorage), barcode, localToday())
     if ('errors' in result) {
       setBooks(current)
       setErrors(result.errors)
@@ -44,9 +45,9 @@ export default function BooksView() {
 
   function activate(e: React.FormEvent) {
     e.preventDefault()
-    const current = loadBooks(localStorage)
+    const current = loadBooks(appStorage)
     // A book put on sale today could never be counted into a locked today.
-    if (isClosed(loadCloses(localStorage), localToday())) {
+    if (isClosed(loadCloses(appStorage), localToday())) {
       setBooks(current)
       setErrors([`${localToday()} is closed and locked, so no book can be put on sale today. ` +
         'Activate it tomorrow.'])

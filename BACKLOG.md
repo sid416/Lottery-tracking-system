@@ -82,20 +82,40 @@ customer or store data.
   - Sell a whole book in one action; remaining tickets x price recorded.
   - Book leaves its location and is marked completed via book sale.
 
-- [ ] **Story 8: Reports**
+- [x] **Story 8: Desktop packaging (Windows)** — approved by Sid Dec 19,
+  2026: a downloadable installer (.exe), data surviving updates. Inserted
+  ahead of the unbuilt stories, which renumber 8-11 -> 9-12.
+  - Electron + electron-builder NSIS installer for Windows; per-user
+    install, app data kept on update and on uninstall.
+  - Desktop data in a JSON file in the OS user-data folder, never in the
+    install folder or browser storage: atomic writes (a crash mid-write
+    leaves the previous good file), daily backups kept 14 days, and
+    export/import through file dialogs. The web build keeps localStorage
+    behind the same storage interface.
+  - A corrupt data file fails closed with a visible error and an explicit
+    restore-from-backup or import path — never a silent empty store.
+    Imports are validated (shape, known keys, size) and the current data
+    is backed up before anything is replaced.
+  - Renderer has no Node access and loads no remote content; the only
+    bridge is an allowlist of known storeops storage keys plus
+    export/import/restore, with paths chosen only in main-process dialogs.
+  - A new Windows CI workflow builds the installer and uploads it as an
+    artifact; the existing check workflow is untouched.
+
+- [ ] **Story 9: Reports**
   - Daily and weekly sales by game, payouts, and inventory on hand.
   - Totals reconcile with day-close records; printable/CSV export.
 
-- [ ] **Story 9: Undo completed / expire books**
+- [ ] **Story 10: Undo completed / expire books**
   - Undo a completed book back to active/inventory with an audit note.
   - Expire books of an ended game; expired books cannot be activated or sold.
 
-- [ ] **Story 10: Slot board + swap recommender**
+- [ ] **Story 11: Slot board + swap recommender**
   - Board of 52 machine slots (black 24, green 28) plus counter.
   - Exposure model on recorded sales; least-moves swaps only above a stated
     threshold, with a full changelog and stated assumptions.
 
-- [ ] **Story 11: Configuration and account details**
+- [ ] **Story 12: Configuration and account details**
   - Store settings (name, locations, thresholds) persisted and validated.
   - No real account credentials stored in the app.
 

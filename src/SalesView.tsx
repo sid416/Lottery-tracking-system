@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { bookKey, findGame, loadBooks, localToday, locationLabel, saveBooks, type Book } from './books'
 import { damagedDataError, isClosed, loadCloses } from './close'
 import { formatCents, loadGames } from './games'
@@ -8,24 +8,34 @@ import {
   sessionTotal,
   unscannedBooks, type SaleEntry,
 } from './sales'
+import { appStorage } from './storage'
 
 const pad = (n: number) => String(n).padStart(3, '0')
 
 export default function SalesView() {
-  const [books, setBooks] = useState<Book[]>(() => loadBooks(localStorage))
-  const [games, setGames] = useState(() => loadGames(localStorage))
-  const [draft] = useState(() => loadDraft(localStorage))
+  const [books, setBooks] = useState<Book[]>(() => loadBooks(appStorage))
+  const [games, setGames] = useState(() => loadGames(appStorage))
+  const [draft] = useState(() => loadDraft(appStorage))
   const [entries, setEntries] = useState<SaleEntry[]>(draft?.entries ?? [])
   const [date, setDate] = useState(draft?.date ?? localToday())
   const [sessionId, setSessionId] = useState(() => draft?.sessionId ?? `s${Date.now()}-${Math.random()}`)
-  // Checked before the draft effect can run: damaged raw data is never
+  // Checked before any draft save can run: damaged raw data is never
   // overwritten by this screen, and money entry/submit fail closed on it.
-  const [damaged] = useState(() => damagedDataError(localStorage))
+  const [damaged] = useState(() => damagedDataError(appStorage))
 
-  // An unsubmitted count survives view switches and reloads.
-  useEffect(() => {
-    if (!damaged) saveDraft(localStorage, entries.length ? { date, sessionId, entries } : null)
-  }, [date, sessionId, entries, damaged])
+  const [draftError, setDraftError] = useState('')
+  // An unsubmitted count survives view switches and reloads: every change
+  // to it (scan, remove, submit, date) saves the draft in the handler that
+  // made it -- no effect, so merely opening this screen rewrites nothing.
+  // If a save fails (full/unavailable storage, desktop file cap), that
+  // stays on screen until one succeeds: never a count thought to be safe.
+  function persistDraft(next: SaleEntry[], d = date, s = sessionId) {
+    if (damaged) return
+    setDraftError(saveDraft(appStorage, next.length ? { date: d, sessionId: s, entries: next } : null)
+      ? '' : 'The sales draft could not be saved — storage unavailable or full. ' +
+        'Unsubmitted scans on this screen may be lost if the app closes; submit or fix storage first.')
+  }
+  function updateEntries(next: SaleEntry[]) { setEntries(next); persistDraft(next) }
   const [barcode, setBarcode] = useState('')
   const [errors, setErrors] = useState<string[]>(damaged ? [damaged] : [])
   const [notice, setNotice] = useState('')
@@ -38,20 +48,20 @@ export default function SalesView() {
   // time and again at Submit, so a draft restored after another tab closed
   // the day cannot commit money into it.
   function locked(): boolean {
-    const bad = damaged ?? damagedDataError(localStorage)
+    const bad = damaged ?? damagedDataError(appStorage)
     if (bad) {
       setNotice('')
       setErrors([bad])
       return true
     }
-    if (!isClosed(loadCloses(localStorage), date)) return false
+    if (!isClosed(loadCloses(appStorage), date)) return false
     setNotice('')
     setErrors([`${date} is closed and locked. Sales can no longer be entered into this day.`])
     return true
   }
 
   // Fresh history + today for the sale-date rules at entry time.
-  const dateCtx = () => ({ today: localToday(), history: loadSales(localStorage) })
+  const dateCtx = () => ({ today: localToday(), history: loadSales(appStorage) })
 
   function accept(result: ReturnType<typeof scanSale>) {
     if (locked()) return
@@ -61,7 +71,7 @@ export default function SalesView() {
       inputRef.current?.select()
       return
     }
-    setEntries(result.entries)
+    updateEntries(result.entries)
     setErrors([])
     setNotice(result.entry.kind === 'completed'
       ? `${bookKey(result.entry)} marked completed: ${result.entry.sold} sold, ` +
@@ -80,8 +90,8 @@ export default function SalesView() {
       setErrors(['Nothing to submit — scan at least one book first.'])
       return
     }
-    const current = loadBooks(localStorage)
-    const freshGames = loadGames(localStorage)
+    const current = loadBooks(appStorage)
+    const freshGames = loadGames(appStorage)
     // Every abort below refreshes books and games, so the screen the user
     // re-checks (and any re-scan) is the current one, not the stale one.
     const abort = (message: string) => {
@@ -122,7 +132,7 @@ export default function SalesView() {
       abort(`Game ${changed.gameNumber} price or book size changed since counting. Remove that entry and re-check it.`)
       return
     }
-    const history = loadSales(localStorage)
+    const history = loadSales(appStorage)
     // Date rules again from fresh books/history: a restored or stale draft
     // cannot commit a future, pre-activation, or backdated sale.
     for (const e of entries) {
@@ -139,14 +149,16 @@ export default function SalesView() {
       return
     }
     const nextBooks = commitSales(current, entries)
-    if (!saveSales(localStorage, appendSales(history, entries)) ||
-        !saveBooks(localStorage, nextBooks)) {
+    if (!saveSales(appStorage, appendSales(history, entries)) ||
+        !saveBooks(appStorage, nextBooks)) {
       setErrors(['Could not save — storage unavailable or full.'])
       return
     }
     setBooks(nextBooks)
     setEntries([])
-    setSessionId(`s${Date.now()}-${Math.random()}`)
+    const nextSession = `s${Date.now()}-${Math.random()}`
+    setSessionId(nextSession)
+    persistDraft([], date, nextSession)
     setErrors([])
     setNotice('Sales submitted.')
   }
@@ -165,7 +177,7 @@ export default function SalesView() {
       <label>
         Date
         <input type="date" value={date} disabled={entries.length > 0}
-          onChange={(e) => setDate(e.target.value)} />
+          onChange={(e) => { setDate(e.target.value); persistDraft(entries, e.target.value) }} />
       </label>
       <form onSubmit={(e) => { e.preventDefault(); accept(scanSale(books, games, entries, barcode, date, sessionId, dateCtx())) }} noValidate>
         <label>
@@ -196,6 +208,7 @@ export default function SalesView() {
       {errors.length > 0 && (
         <div role="alert">{errors.map((err) => <p key={err}>{err}</p>)}</div>
       )}
+      {draftError && <p role="alert">{draftError}</p>}
       {notice && <p>{notice}</p>}
       <table>
         <thead>
@@ -214,7 +227,7 @@ export default function SalesView() {
                 <td>{bookKey(b)}-{pad(b.currentTicket ?? b.receivedTicket)}</td>
                 <td>{e ? `${pad(e.currentTicket)}${e.kind === 'completed' ? ' (completed)' : ''}` : ''}</td>
                 <td>{e ? e.sold : ''}</td>
-                <td>{e && <button type="button" onClick={() => setEntries(entries.filter((x) => x !== e))}>Remove {b.serial} · {bookKey(b)}</button>}</td>
+                <td>{e && <button type="button" onClick={() => updateEntries(entries.filter((x) => x !== e))}>Remove {b.serial} · {bookKey(b)}</button>}</td>
               </tr>
             )
           })}
@@ -232,7 +245,7 @@ export default function SalesView() {
                   {pad(e.lastTicket)} to {pad(e.currentTicket)} · {e.sold} sold,{' '}
                   {formatCents(e.amountCents)}</span>{' '}
                 <button type="button"
-                  onClick={() => setEntries(entries.filter((x) => x !== e))}>
+                  onClick={() => updateEntries(entries.filter((x) => x !== e))}>
                   Remove {e.serial} · {bookKey(e)}
                 </button>
               </li>

@@ -8,6 +8,7 @@ import {
 } from './close'
 import { formatCents, parseAmountToCents } from './games'
 import { isRealDate, loadDraft, loadSales } from './sales'
+import { appStorage } from './storage'
 
 const FIELDS = [
   ['onlineSales', 'onlineSalesCents', 'Online sales ($)'],
@@ -18,8 +19,8 @@ const FIELDS = [
 type Amounts = Record<(typeof FIELDS)[number][0], string>
 
 const centsText = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
-const freshData = () => ({ books: loadBooks(localStorage), sales: loadSales(localStorage),
-  closes: loadCloses(localStorage), draft: loadDraft(localStorage) })
+const freshData = () => ({ books: loadBooks(appStorage), sales: loadSales(appStorage),
+  closes: loadCloses(appStorage), draft: loadDraft(appStorage) })
 
 export default function DayCloseView() {
   const [data, setData] = useState(freshData)
@@ -47,7 +48,7 @@ export default function DayCloseView() {
     const expected = confirming && pending ? pending.snapshot
       : closeSnapshot(data.books, data.sales, data.closes, input)
     // Damaged storage fails closed before any figure is trusted.
-    const damaged = damagedDataError(localStorage)
+    const damaged = damagedDataError(appStorage)
     const fresh = freshData()
     setData(fresh)
     if (damaged) {
@@ -77,7 +78,7 @@ export default function DayCloseView() {
       setErrors(result.errors)
       return
     }
-    const saved = appendCloseFresh(localStorage, fresh.closes, result.close)
+    const saved = appendCloseFresh(appStorage, fresh.closes, result.close)
     if ('error' in saved) {
       setData(freshData())
       setPending(null)

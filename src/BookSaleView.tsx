@@ -8,11 +8,12 @@ import {
 import { damagedDataError } from './close'
 import { formatCents } from './games'
 import { finalSalesFor } from './sales'
+import { appStorage } from './storage'
 
 const pad = (n: number) => String(n).padStart(3, '0')
 
 export default function BookSaleView() {
-  const [data, setData] = useState(() => loadBookSaleData(localStorage))
+  const [data, setData] = useState(() => loadBookSaleData(appStorage))
   const [date, setDate] = useState(localToday())
   const [barcode, setBarcode] = useState('')
   const [query, setQuery] = useState('')
@@ -33,8 +34,8 @@ export default function BookSaleView() {
   // nothing, and damaged data fails closed before any figure is shown.
   function quote(make: (fresh: ReturnType<typeof loadBookSaleData>) =>
     ReturnType<typeof quoteBookSale>) {
-    const damaged = damagedDataError(localStorage)
-    const fresh = loadBookSaleData(localStorage)
+    const damaged = damagedDataError(appStorage)
+    const fresh = loadBookSaleData(appStorage)
     setData(fresh)
     setNotice('')
     if (damaged) {
@@ -56,8 +57,8 @@ export default function BookSaleView() {
   function confirm() {
     if (!pending) return
     const recovery = pending.recovery
-    const result = confirmBookSale(localStorage, pending, localToday())
-    setData(loadBookSaleData(localStorage))
+    const result = confirmBookSale(appStorage, pending, localToday())
+    setData(loadBookSaleData(appStorage))
     setPending(null)
     if ('errors' in result) {
       setNotice('')
@@ -88,7 +89,7 @@ export default function BookSaleView() {
       <label>
         Date
         <input type="date" value={date}
-          onChange={(e) => change(() => { setDate(e.target.value); setData(loadBookSaleData(localStorage)) })} />
+          onChange={(e) => change(() => { setDate(e.target.value); setData(loadBookSaleData(appStorage)) })} />
       </label>
       <form onSubmit={(e) => { e.preventDefault()
         quote((fresh) => quoteBookSaleScan(fresh, barcode, date, localToday())) }} noValidate>

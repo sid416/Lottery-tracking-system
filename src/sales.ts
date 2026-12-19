@@ -244,7 +244,7 @@ export function sameEntry(a: SaleEntry, b: SaleEntry): boolean {
  * final sale -- scan, zero-sale scan, or another final -- and any ticket
  * range overlapping a recorded sale all abort. For a book still on sale,
  * adjacent ranges (yesterday ended where today begins) and zero-sale
- * scans are fine. Story 9 undo must revisit this: undoing a completed
+ * scans are fine. Story 10 undo must revisit this: undoing a completed
  * book and re-selling its tickets needs a reversal/audit record first,
  * not a silent pass through this guard.
  */
@@ -301,6 +301,8 @@ export function loadDraft(storage: StorageLike): SalesDraft | null {
   if (entries.length !== draft.entries.length) backup(storage, raw, DRAFT_KEY)
   return entries.length ? { date: draft.date, sessionId: draft.sessionId, entries } : null
 }
-export function saveDraft(storage: StorageLike, draft: SalesDraft | null): void {
-  try { storage.setItem(DRAFT_KEY, JSON.stringify(draft)) } catch { /* unavailable */ }
+/** False when the draft could not be saved -- the caller must say so: a
+ *  silently dropped draft is an unsubmitted count the user thinks is safe. */
+export function saveDraft(storage: StorageLike, draft: SalesDraft | null): boolean {
+  try { storage.setItem(DRAFT_KEY, JSON.stringify(draft)); return true } catch { return false }
 }
