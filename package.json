@@ -67,5 +67,10 @@
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true
     }
+  },
+  "overrides": {
+    "tar@7": "^8.1.10",
+    "minimatch@10": "^11.0.19",
+    "semver@7": "^7.8.6"
   }
 }

@@ -129,3 +129,26 @@
 - **Review:** fresh subagents ported ECC skills not agents; 1 HIGH (failed restore could delete data file) fixed + mediums (empty import, atomic backup/export, size caps, CI permissions, publish never, draft save errors visible).
 - **Verified locally:** 196/196 tests, coverage 97.02% (src only; electron storage unit-tested, main/preload smoke), E2E 8/8, real Electron Linux/Xvfb smoke, linux builder dir packaging. **CI/Windows only, NOT verified:** NSIS .exe, install/upgrade/uninstall, SmartScreen (unsigned: More info -> Run anyway), real npm audit (VM 403). No exe faked. Windows workflow windows-latest uploads installer artifact.
 - **Lesson:** restore paths need the same fail-closed care as write paths.
+
+## Audit overrides — Dec 19, 2026 (Sid approved option 1, no gate change)
+
+- First real CI audit failed at `--audit-level=high`. Severity check (OSV):
+  only **tar 7.5.24 was HIGH** (21 HIGH + 1 moderate, fixed 8.0.0/8.0.2).
+  glob 7.2.3, minimatch 9/10, semver 7.7.4 advisories are MODERATE.
+- Overrides applied: `tar@7 -> ^8.1.10`, `minimatch@10 -> ^11.0.19`,
+  `semver@7 -> ^7.8.6`. Gate script and workflows untouched.
+- **glob override tried and proven to break the builder:** glob 14's
+  promise API vs @electron/asar's `promisify(glob.glob)` callback API —
+  asar.createPackage silently produced no archive. Reverted; glob 7's
+  moderate advisory (ignore pattern bypass with braces in cwd) stays,
+  below the high gate, until electron-builder updates asar.
+  minimatch 9 (@electron/universal, mac-only path) also stays moderate:
+  npm version-selector/parent overrides for it either didn't apply or
+  forced minimatch 11 onto minimatch-3 consumers (glob 7), breaking them.
+- Verified: OSV scan of new lockfile (501 packages) = only glob 7.2.3 +
+  minimatch 9.0.9 moderate, zero high, zero production. Local gates
+  typecheck/lint/tests/coverage 97.02%/E2E 8/8 PASS; asar + tar 8 extract
+  smoke; electron-builder Linux dir packaging PASS (app.asar 8.3 MB).
+  npm audit still 403 in VM; CI is the real audit.
+- Lesson: check advisory severity before overriding; a moderate forced
+  major upgrade can break the build more than the vulnerability.
