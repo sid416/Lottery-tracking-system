@@ -102,20 +102,40 @@ customer or store data.
   - A new Windows CI workflow builds the installer and uploads it as an
     artifact; the existing check workflow is untouched.
 
-- [ ] **Story 9: Reports**
+- [x] **Story 9: POS design ("JMSC but modern")** — Sid chose this
+  direction Dec 19, 2026, after stories 1-8 shipped as bare unstyled
+  forms. Inserted ahead of the unbuilt stories, which renumber 9-12 ->
+  10-13. Surface criteria are part of the contract, not decoration:
+  - Familiar POS color families, modernized flat (no copied assets,
+    branding, or logo; no gradients/bevels/clip art): teal/aqua shell,
+    warm red/coral sales tiles, green/yellow game information, blue
+    day close. Only screens that exist are shown — no fake/dead buttons.
+  - Large tile navigation with the shortcut printed on each tile;
+    Alt+1..5 keep working; date in the header; Game info still loads first.
+  - Sales entry: scan box prominent at the top with an unmissable focus
+    state, banded table with clear LAST#/CURRENT#/SOLD# columns, footer
+    totals panel, register total large enough to read across a counter,
+    green Submit, red destructive actions.
+  - System font stack only (offline app), high contrast, touch targets
+    >= 44px, no horizontal page scroll at 1024x768.
+  - Logic untouched: all accessible names/labels/roles preserved exactly,
+    existing tests and E2E pass unedited, plus one design E2E and viewed
+    screenshots with fictional sample data.
+
+- [ ] **Story 10: Reports**
   - Daily and weekly sales by game, payouts, and inventory on hand.
   - Totals reconcile with day-close records; printable/CSV export.
 
-- [ ] **Story 10: Undo completed / expire books**
+- [ ] **Story 11: Undo completed / expire books**
   - Undo a completed book back to active/inventory with an audit note.
   - Expire books of an ended game; expired books cannot be activated or sold.
 
-- [ ] **Story 11: Slot board + swap recommender**
+- [ ] **Story 12: Slot board + swap recommender**
   - Board of 52 machine slots (black 24, green 28) plus counter.
   - Exposure model on recorded sales; least-moves swaps only above a stated
     threshold, with a full changelog and stated assumptions.
 
-- [ ] **Story 12: Configuration and account details**
+- [ ] **Story 13: Configuration and account details**
   - Store settings (name, locations, thresholds) persisted and validated.
   - No real account credentials stored in the app.
 

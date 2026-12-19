@@ -81,25 +81,27 @@ export default function BookSaleView() {
   const results = searchActiveBooks(data.books, data.games, query)
 
   return (
-    <section>
+    <section className="screen screen--coral">
       <h2>Book sale</h2>
       <p>Sell the whole remaining book in one action. Scan its current
         ticket, or use Find Ticket when the barcode will not read. Nothing
         is recorded until you confirm the figures.</p>
-      <label>
+      <div className="panel scan-panel">
+      <label className="date-field">
         Date
         <input type="date" value={date}
           onChange={(e) => change(() => { setDate(e.target.value); setData(loadBookSaleData(appStorage)) })} />
       </label>
-      <form onSubmit={(e) => { e.preventDefault()
+      <form className="scan-form" onSubmit={(e) => { e.preventDefault()
         quote((fresh) => quoteBookSaleScan(fresh, barcode, date, localToday())) }} noValidate>
         <label>
           Ticket barcode
           <input value={barcode} autoFocus ref={inputRef} maxLength={24}
             onChange={(e) => change(() => setBarcode(e.target.value))} placeholder="1975-111222-039" />
         </label>
-        <button type="submit">Scan book</button>
+        <button className="btn btn--teal btn--big" type="submit">Scan book</button>
       </form>
+      </div>
       <label>
         Find Ticket
         <input value={query} maxLength={40} placeholder="Game, serial, or name"
@@ -114,22 +116,22 @@ export default function BookSaleView() {
         typed above; it must match the records exactly, like a scan. A book
         whose final sale is already recorded needs no ticket — finishing it
         records no new money.</p>
-      <section>
+      <section className="panel">
         <h3>Active books ({results.length})</h3>
-        <ul>
+        <ul className="book-list">
           {results.map((b) => {
             const recorded = finalSalesFor(data.sales, bookKey(b))[0]
             return (
               <li key={bookKey(b)}>
                 {recorded ? (
-                  <button type="button"
+                  <button className="book-pick" type="button"
                     onClick={() => quote((fresh) => quoteBookSale(fresh, bookKey(b), date, localToday()))}>
                     Finish recorded sale {bookKey(b)} ·{' '}
                     {findGame(data.games, b.gameNumber)?.name ?? '?'} · {locationLabel(b.location)} ·{' '}
                     final sale {recorded.date}, {formatCents(recorded.amountCents)} already in history
                   </button>
                 ) : (
-                  <button type="button"
+                  <button className="book-pick" type="button"
                     onClick={() => quote((fresh) =>
                       quoteBookSaleFind(fresh, bookKey(b), date, localToday(), physicalTicket))}>
                     Sell book {bookKey(b)} · {findGame(data.games, b.gameNumber)?.name ?? '?'} ·{' '}
@@ -144,9 +146,9 @@ export default function BookSaleView() {
       {errors.length > 0 && (
         <div role="alert">{errors.map((err) => <p key={err}>{err}</p>)}</div>
       )}
-      {notice && <p>{notice}</p>}
+      {notice && <p className="notice">{notice}</p>}
       {pending && (
-        <section>
+        <section className="panel panel--warn confirm-panel">
           <h3>{pending.recovery ? 'Finish recorded sale' : 'Confirm book sale'}</h3>
           <p>{bookKey(pending.book)} · {pending.game?.name ?? `Game ${pending.book.gameNumber}`} ·{' '}
             current ticket {pad(pending.entry.lastTicket)} · {locationLabel(pending.book.location)} ·{' '}
@@ -160,10 +162,10 @@ export default function BookSaleView() {
               {formatCents(pending.entry.amountCents)}. The book will be marked completed and
               its location freed.</p>
           )}
-          <button type="button" onClick={confirm}>
+          <button className="btn btn--green btn--submit" type="button" onClick={confirm}>
             {pending.recovery ? 'Confirm recovery' : 'Confirm book sale'}
           </button>
-          <button type="button" onClick={() => { setPending(null); setNotice('Cancelled — nothing was sold.') }}>
+          <button className="btn btn--danger" type="button" onClick={() => { setPending(null); setNotice('Cancelled — nothing was sold.') }}>
             Cancel
           </button>
         </section>

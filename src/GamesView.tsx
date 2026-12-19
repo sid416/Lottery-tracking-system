@@ -75,9 +75,9 @@ export default function GamesView() {
   )
 
   return (
-    <section>
+    <section className="screen screen--green">
       <h2>Game info</h2>
-      <form onSubmit={submit} noValidate>
+      <form className="panel form-grid" onSubmit={submit} noValidate>
         {field('Game number', 'number')}
         {field('Name', 'name')}
         {field('Price ($)', 'price')}
@@ -89,7 +89,7 @@ export default function GamesView() {
             ))}
           </div>
         )}
-        <button type="submit">{editing ? 'Save game' : 'Add game'}</button>
+        <button className="btn btn--green" type="submit">{editing ? 'Save game' : 'Add game'}</button>
         {editing && (
           <button
             type="button"
@@ -103,7 +103,7 @@ export default function GamesView() {
           </button>
         )}
       </form>
-      <table>
+      <div className="table-wrap"><table>
         <thead>
           <tr>
             <th>Number</th>
@@ -121,14 +121,14 @@ export default function GamesView() {
               <td>{formatCents(g.priceCents)}</td>
               <td>{g.ticketsPerBook}</td>
               <td>
-                <button type="button" onClick={() => startEdit(g)}>
+                <button className="btn btn--quiet" type="button" onClick={() => startEdit(g)}>
                   Edit {g.number}
                 </button>
               </td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   )
 }

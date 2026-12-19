@@ -172,22 +172,24 @@ export default function SalesView() {
   const total = sessionTotal(entries)
 
   return (
-    <section>
+    <section className="screen screen--red">
       <h2>Sales entry</h2>
-      <label>
+      <div className="panel scan-panel">
+      <label className="date-field">
         Date
         <input type="date" value={date} disabled={entries.length > 0}
           onChange={(e) => { setDate(e.target.value); persistDraft(entries, e.target.value) }} />
       </label>
-      <form onSubmit={(e) => { e.preventDefault(); accept(scanSale(books, games, entries, barcode, date, sessionId, dateCtx())) }} noValidate>
+      <form className="scan-form" onSubmit={(e) => { e.preventDefault(); accept(scanSale(books, games, entries, barcode, date, sessionId, dateCtx())) }} noValidate>
         <label>
           Ticket barcode
           <input value={barcode} autoFocus ref={inputRef} maxLength={24}
             onChange={(e) => setBarcode(e.target.value)} placeholder="1975-111222-039" />
         </label>
-        <button type="submit">Scan</button>
+        <button className="btn btn--teal btn--big" type="submit">Scan</button>
       </form>
-      <form onSubmit={(e) => { e.preventDefault(); accept(recordSale(books, games, entries, manualKey, manualTicket, date, sessionId, dateCtx())) }} noValidate>
+      </div>
+      <form className="panel form-grid manual-form" onSubmit={(e) => { e.preventDefault(); accept(recordSale(books, games, entries, manualKey, manualTicket, date, sessionId, dateCtx())) }} noValidate>
         <label>
           Find book
           <select value={manualKey} onChange={(e) => setManualKey(e.target.value)}>
@@ -203,14 +205,14 @@ export default function SalesView() {
           Current ticket
           <input value={manualTicket} maxLength={3} onChange={(e) => setManualTicket(e.target.value)} />
         </label>
-        <button type="submit">Record</button>
+        <button className="btn btn--quiet" type="submit">Record</button>
       </form>
       {errors.length > 0 && (
         <div role="alert">{errors.map((err) => <p key={err}>{err}</p>)}</div>
       )}
       {draftError && <p role="alert">{draftError}</p>}
-      {notice && <p>{notice}</p>}
-      <table>
+      {notice && <p className="notice">{notice}</p>}
+      <div className="table-wrap"><table className="sales-table">
         <thead>
           <tr><th>GAME#</th><th>NAME</th><th>$VALUE</th><th>SERIAL#</th><th>LAST#</th><th>CURRENT#</th><th>SOLD#</th><th></th></tr>
         </thead>
@@ -227,24 +229,24 @@ export default function SalesView() {
                 <td>{bookKey(b)}-{pad(b.currentTicket ?? b.receivedTicket)}</td>
                 <td>{e ? `${pad(e.currentTicket)}${e.kind === 'completed' ? ' (completed)' : ''}` : ''}</td>
                 <td>{e ? e.sold : ''}</td>
-                <td>{e && <button type="button" onClick={() => updateEntries(entries.filter((x) => x !== e))}>Remove {b.serial} · {bookKey(b)}</button>}</td>
+                <td>{e && <button className="btn btn--danger" type="button" onClick={() => updateEntries(entries.filter((x) => x !== e))}>Remove {b.serial} · {bookKey(b)}</button>}</td>
               </tr>
             )
           })}
         </tbody>
-      </table>
+      </table></div>
       {orphans.length > 0 && (
-        <section>
+        <section className="panel panel--alert">
           <h3>Entries whose book is no longer active ({orphans.length})</h3>
           <p>These were counted this session, but the book is no longer on
             sale, so they cannot be submitted. Remove each one to continue.</p>
-          <ul>
+          <ul className="cards">
             {orphans.map((e) => (
               <li key={e.id}>
                 <span>{bookKey(e)} · {e.kind === 'completed' ? 'completed' : 'scan'} ·{' '}
                   {pad(e.lastTicket)} to {pad(e.currentTicket)} · {e.sold} sold,{' '}
                   {formatCents(e.amountCents)}</span>{' '}
-                <button type="button"
+                <button className="btn btn--danger" type="button"
                   onClick={() => updateEntries(entries.filter((x) => x !== e))}>
                   Remove {e.serial} · {bookKey(e)}
                 </button>
@@ -254,11 +256,11 @@ export default function SalesView() {
         </section>
       )}
       {unscanned.length > 0 && (
-        <section>
+        <section className="panel panel--warn">
           <h3>Evaluate entries — unscanned books ({unscanned.length})</h3>
           <p>Active books not counted in this session. Count each one, mark it
             completed, or choose to submit without it.</p>
-          <ul>
+          <ul className="cards">
             {unscanned.map((b) => (
               <li key={bookKey(b)}>
                 <span>{bookKey(b)} · {findGame(games, b.gameNumber)?.name ?? '?'} ·{' '}
@@ -270,9 +272,9 @@ export default function SalesView() {
                     <input value={reminderTickets[bookKey(b)] ?? ''} maxLength={3}
                       onChange={(e) => setReminderTickets((t) => ({ ...t, [bookKey(b)]: e.target.value }))} />
                   </label>
-                  <button type="submit">Count {b.serial} · {bookKey(b)}</button>
+                  <button className="btn btn--quiet" type="submit">Count {b.serial} · {bookKey(b)}</button>
                 </form>
-                <button type="button"
+                <button className="btn btn--danger" type="button"
                   onClick={() => accept(markCompleted(books, games, entries, bookKey(b), date, sessionId, dateCtx()))}>
                   Mark completed {b.serial} · {bookKey(b)}
                 </button>
@@ -281,12 +283,14 @@ export default function SalesView() {
           </ul>
         </section>
       )}
-      <p>Open books: {open.length} · Not scanned yet: {unscanned.length}</p>
-      <p>Register total: {formatCents(total.cents)} ({total.tickets} tickets)</p>
+      <div className="totals-panel">
+      <p className="stat">Open books: {open.length} · Not scanned yet: {unscanned.length}</p>
+      <p className="register-total">Register total: {formatCents(total.cents)} ({total.tickets} tickets)</p>
       {/* A partial count is never submitted silently: the button says so. */}
-      <button type="button" onClick={submit}>
+      <button className="btn btn--green btn--submit" type="button" onClick={submit}>
         {entries.length > 0 && unscanned.length > 0 ? `Submit anyway — ${unscanned.length} unscanned` : 'Submit'}
       </button>
+      </div>
     </section>
   )
 }

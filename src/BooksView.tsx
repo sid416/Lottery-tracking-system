@@ -65,9 +65,9 @@ export default function BooksView() {
   const inventory = books.filter((b) => b.status === 'inventory')
 
   return (
-    <section>
+    <section className="screen screen--yellow">
       <h2>Add / activate books</h2>
-      <form onSubmit={submit} noValidate>
+      <form className="panel scan-form" onSubmit={submit} noValidate>
         <label>
           Book barcode
           <input
@@ -79,9 +79,9 @@ export default function BooksView() {
             placeholder="1975-111222-000"
           />
         </label>
-        <button type="submit">Add to stock</button>
+        <button className="btn btn--teal btn--big" type="submit">Add to stock</button>
       </form>
-      <form onSubmit={activate} noValidate>
+      <form className="panel form-grid" onSubmit={activate} noValidate>
         <label>
           Book to activate
           <select value={activateKey} onChange={(e) => setActivateKey(e.target.value)}>
@@ -105,7 +105,7 @@ export default function BooksView() {
           Slot
           <input value={slot} maxLength={3} onChange={(e) => setSlot(e.target.value)} />
         </label>
-        <button type="submit">Put on sale</button>
+        <button className="btn btn--green" type="submit">Put on sale</button>
       </form>
       {errors.length > 0 && (
         <div role="alert">
@@ -114,8 +114,8 @@ export default function BooksView() {
           ))}
         </div>
       )}
-      <p>Active books: {books.filter((b) => b.status === 'active').length}</p>
-      <table>
+      <p className="stat">Active books: {books.filter((b) => b.status === 'active').length}</p>
+      <div className="table-wrap"><table>
         <thead>
           <tr><th>Game</th><th>Name</th><th>Serial</th><th>Received</th><th>Status</th><th>Location</th><th>Ticket</th></tr>
         </thead>
@@ -132,7 +132,7 @@ export default function BooksView() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   )
 }

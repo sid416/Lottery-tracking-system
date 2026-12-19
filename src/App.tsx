@@ -7,14 +7,32 @@ import SalesView from './SalesView'
 import DesktopData from './DesktopData'
 import { desktopBridge, type DesktopBridge } from './storage'
 
+// Color families a counter worker already knows, flat and modern: green and
+// yellow for game information, warm red for sales, blue for closing. Only
+// screens that exist get a tile (story 9).
 const VIEWS = [
-  { id: 'games', label: 'Games' },
-  { id: 'books', label: 'Books' },
-  { id: 'sales', label: 'Sales' },
-  { id: 'close', label: 'Day close' },
-  { id: 'book-sale', label: 'Book sale' },
+  { id: 'games', label: 'Games', tone: 'green' },
+  { id: 'books', label: 'Books', tone: 'yellow' },
+  { id: 'sales', label: 'Sales', tone: 'red' },
+  { id: 'close', label: 'Day close', tone: 'blue' },
+  { id: 'book-sale', label: 'Book sale', tone: 'coral' },
 ] as const
 type ViewId = (typeof VIEWS)[number]['id']
+
+function Topbar() {
+  return (
+    <header className="topbar">
+      <div className="topbar-brand">
+        <h1>storeops</h1>
+        <p className="topbar-tag">Lottery counter</p>
+      </div>
+      <p className="topbar-date">
+        {new Intl.DateTimeFormat(undefined,
+          { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date())}
+      </p>
+    </header>
+  )
+}
 
 export default function App({ bridge = desktopBridge(), reload }:
   { bridge?: DesktopBridge | null; reload?: () => void } = {}) {
@@ -40,7 +58,7 @@ export default function App({ bridge = desktopBridge(), reload }:
   if (bridge && dataError) {
     return (
       <main>
-        <h1>storeops</h1>
+        <Topbar />
         <p role="alert">{dataError}</p>
         <DesktopData bridge={bridge} corrupt reload={reload} />
       </main>
@@ -49,15 +67,18 @@ export default function App({ bridge = desktopBridge(), reload }:
 
   return (
     <main>
-      <h1>storeops</h1>
-      {bridge && <DesktopData bridge={bridge} reload={reload} />}
-      <nav>
+      <Topbar />
+      <nav className="tiles" aria-label="Main">
         {VIEWS.map((v, i) => (
-          <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}>
-            {v.label} [Alt+{i + 1}]
+          <button key={v.id} type="button" className={`tile tile--${v.tone}`}
+            aria-label={`${v.label} [Alt+${i + 1}]`} aria-pressed={view === v.id}
+            onClick={() => setView(v.id)}>
+            <span className="tile-label">{v.label}</span>{' '}
+            <span className="tile-key">[Alt+{i + 1}]</span>
           </button>
         ))}
       </nav>
+      {bridge && <DesktopData bridge={bridge} reload={reload} />}
       {view === 'games' ? <GamesView /> : view === 'books' ? <BooksView />
         : view === 'sales' ? <SalesView /> : view === 'close' ? <DayCloseView /> : <BookSaleView />}
     </main>

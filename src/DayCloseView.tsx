@@ -104,9 +104,9 @@ export default function DayCloseView() {
       : null
 
   return (
-    <section>
+    <section className="screen screen--blue">
       <h2>Day close</h2>
-      <label>
+      <label className="date-field">
         Date
         <input type="date" value={date} onChange={(e) => change(() => {
           setDate(e.target.value)
@@ -116,10 +116,10 @@ export default function DayCloseView() {
           setData(freshData())
         })} />
       </label>
-      <p>Instant sales: {formatCents(instant.cents)} ({instant.tickets} tickets,
+      <p className="notice">Instant sales: {formatCents(instant.cents)} ({instant.tickets} tickets,
         derived from sale records dated {date} — never typed)</p>
       {unresolved.length > 0 && (
-        <section>
+        <section className="panel panel--warn">
           <h3>Unresolved books ({unresolved.length})</h3>
           <p>Active books with no sale record dated {date}, from any shift.
             Count each one in Sales entry (a zero-sale scan counts). The day
@@ -132,7 +132,7 @@ export default function DayCloseView() {
         </section>
       )}
       {activeFinals.length > 0 && (
-        <section>
+        <section className="panel panel--alert">
           <h3>Recorded final sales to finish ({activeFinals.length})</h3>
           {activeFinals.map((m) => <p key={m}>{m}</p>)}
         </section>
@@ -141,6 +141,7 @@ export default function DayCloseView() {
         <p>{closed.date} is already closed and locked. Net {formatCents(closed.netCents)}.
           Sales can no longer be entered into this day, and the record cannot be edited here.</p>
       )}
+      <div className="panel form-grid amounts">
       {FIELDS.map(([field, cents, label]) => (
         <label key={field}>
           {label}
@@ -149,7 +150,9 @@ export default function DayCloseView() {
             onChange={(e) => change(() => setAmounts({ ...amounts, [field]: e.target.value }))} />
         </label>
       ))}
-      <p>Daily net preview: {net === null ? '—' : formatCents(net)}</p>
+      </div>
+      <div className="totals-panel">
+      <p className="register-total">Daily net preview: {net === null ? '—' : formatCents(net)}</p>
       <p>Net = instant sales + online sales − online cancels − online payouts − instant payouts.</p>
       {errors.length > 0 && (
         <div role="alert">{errors.map((err) => <p key={err}>{err}</p>)}</div>
@@ -157,12 +160,13 @@ export default function DayCloseView() {
       {warnings.length > 0 && (
         <section>
           {warnings.map((w) => <p key={w}>Warning: {w}</p>)}
-          <button type="button" onClick={() => attempt(true)}>Confirm close with warnings</button>
+          <button className="btn btn--danger-solid" type="button" onClick={() => attempt(true)}>Confirm close with warnings</button>
         </section>
       )}
-      {!closed && <button type="button" onClick={() => attempt()}>Close day</button>}
+      {!closed && <button className="btn btn--blue btn--submit" type="button" onClick={() => attempt()}>Close day</button>}
+      </div>
       {data.closes.length > 0 && (
-        <section>
+        <section className="panel">
           <h3>Closed days</h3>
           <ul>
             {[...data.closes].sort((a, b) => b.date.localeCompare(a.date)).map((c) => (

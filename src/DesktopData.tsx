@@ -23,7 +23,7 @@ export default function DesktopData({ bridge, corrupt = false,
   }
 
   return (
-    <section aria-label="Data file">
+    <section className="data-bar" aria-label="Data file">
       {!corrupt && (
         <button type="button" onClick={() => void run(() => bridge.exportData(), false)}>
           Export data

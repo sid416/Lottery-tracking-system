@@ -236,3 +236,35 @@ workflow file.
   dialogs stubbed in main (import confirm showed filename, counts and
   export date; atomic export left no temp). `npm audit` is still 403 in
   this VM and remains CI-real; NSIS/install remains Windows-only.
+
+## Story 9: POS design ("JMSC but modern") — Dec 19, 2026
+
+Sid chose the direction after installing stories 1-8 and finding bare,
+unstyled forms. Surface first, per the brainstorming lesson in the
+Superpowers skill: the look is a design decision, not paint for later.
+
+- **Familiarity, not copying.** Color families and layout habits from Sid's
+  photos (teal/aqua POS, warm sales tiles, green/yellow game information,
+  blue closing/config, scan box on top, LAST#/CURRENT#/SOLD# table, footer
+  totals), modernized flat. No JMSC assets, branding, logo, gradients,
+  bevels, or clip art. Original name and screens only.
+- **No home screen, on purpose.** Existing unit and E2E tests expect Game
+  info on load, and a counter worker should not pay an extra click every
+  launch. The tile menu is the header: five large color-coded tiles, one
+  per real screen, shortcut printed on each. Unbuilt screens (reports,
+  configuration, settled books) get no fake, dead, or disabled tiles; they
+  appear when their story ships.
+- **Logic untouched.** No domain file changes. Every accessible name,
+  label, role, and visible money/count string stays byte-identical;
+  Alt+1..5 keep working. Existing tests and E2E must pass unedited — if a
+  selector breaks, the app is fixed, never the test.
+- **Counter reality.** Offline system font stack (no web fonts), high
+  contrast for glare, targets >= 44px, scanner focus impossible to miss,
+  register total readable across the counter, tabular numbers, works at
+  1024x768 and up with no horizontal page scroll.
+- **Proof.** One design E2E (tiles, shortcuts, scan box and total size via
+  computed style/bounding boxes, overflow at 1024x768), full gates, and
+  Playwright screenshots with fictional sample data, viewed and fixed
+  before committing.
+- Inserted as story 9; unbuilt reports/undo/slot-board/configuration
+  renumber 9-12 -> 10-13.

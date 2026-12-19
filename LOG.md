@@ -152,3 +152,49 @@
   npm audit still 403 in VM; CI is the real audit.
 - Lesson: check advisory severity before overriding; a moderate forced
   major upgrade can break the build more than the vulnerability.
+
+## Story 9: POS design ("JMSC but modern") — Dec 19, 2026
+
+- **Why:** stories 1-8 shipped tested logic with bare unstyled forms; Sid
+  installed it and chose "JMSC but modern." Surface criteria now in
+  BACKLOG, per the brainstorming lesson. Inserted as story 9; unbuilt
+  reports/undo/slot-board/configuration renumber 9-12 -> 10-13.
+- **Design:** deep-teal top bar with the date; the menu is five large flat
+  tiles in the familiar families (green Games, yellow Books, red Sales,
+  blue Day close, burnt-orange Book sale), shortcut pill on each, active
+  tile ringed and underlined. No home screen: Game info still loads first
+  (existing tests expect it, and a counter worker should not pay an extra
+  click). No fake/disabled tiles for unbuilt screens. Scan box is a dark
+  teal panel at the top of Sales/Books/Book sale, 64px, monospace, amber
+  focus ring a scanner user cannot miss. Banded tables, teal header,
+  LAST#/CURRENT#/SOLD# in mono with CURRENT/SOLD large; amber unscanned
+  panel; dark footer register panel, total 36px, green Submit, red
+  destructive. System fonts only, tabular numbers, targets >= 44px.
+  No copied assets, branding, logo, gradients, or bevels.
+- **Logic untouched, proven not claimed:** domain files unchanged, every
+  accessible name/label/role/money string identical (nav keeps an explicit
+  aria-label "Sales [Alt+3]" etc.), Alt+1..5 unchanged. Existing 196 unit
+  tests and 8 E2E passed **unedited**; design E2E was RED first (21px
+  tiles) and now pins tile size/colors, Alt+3, focused >=56px scan box,
+  >=28px register total, and no horizontal scroll at 1024x768.
+- **Review, honestly:** a separate documented **self-review pass**, not a
+  fresh subagent (depth limit this run), following ecc_security_review +
+  ecc_coding_standards. Security: no secrets, no remote fonts/URLs/@import
+  in CSS or TSX, no new inputs, dependencies, IPC, or storage; screenshot
+  script seeds fictional data through the UI against a local dev server.
+  Code: class names + one Topbar component only. Findings fixed before
+  commit: Remove button clipped at 1024 (table density + wrapping),
+  cramped direct labels on Book sale, notice width. Contrast computed, not
+  eyeballed: tiles 5.25-8.73:1, labels >= 6.26:1. Known minor: header date
+  is render-time, so an app left open past midnight shows the old date
+  until a view change/reload — same as the screens' default dates.
+- **Screenshots viewed before commit** (`docs/screenshots/`, fictional
+  sample data, `scripts/screenshots.mjs`): game info, books, sales entry
+  with 6 books / 4 scans / $167.00 total, sales at 1024x768, day close,
+  book sale.
+- **Gates:** typecheck, lint PASS; **196/196**, coverage **97.02%**
+  (unchanged baseline, check-coverage PASS), E2E **9/9**, build PASS.
+  `npm audit` 403 policy_denied in VM, gate untouched; CI is the real audit.
+- **Lesson:** the surface is part of the product. Eight correct stories
+  still read as "my bad asking you to create" until it looked like the
+  counter it runs on.
