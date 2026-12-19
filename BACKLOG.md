@@ -27,7 +27,7 @@ customer or store data.
   - Only inventory books can be activated; occupied location rejected.
   - Activation records date and starting ticket.
 
-- [ ] **Story 4: Daily sales entry** — scan each active book's current ticket.
+- [x] **Story 4: Daily sales entry** — scan each active book's current ticket.
   - Answered by Sid (Dec 19, 2026): tickets sell sequentially in
     INCREASING order, starting at zero on activation. Typical book sizes:
     $5 crossword 60 tickets, $10 = 30, $20 = 20, $30 = 20 (game entry is
@@ -48,7 +48,9 @@ customer or store data.
 
 - [ ] **Story 5: Unscanned reminder**
   - After counting, list active books not scanned today.
-  - From the list: scan the book, or mark it completed.
+  - From the list: scan the book, or mark it completed. Marking completed
+    MUST record the final sale (last ticket -> ticketsPerBook, integer
+    cents) — the last tickets have nothing to scan and must not vanish.
   - Day cannot close with unscanned books unresolved.
 
 - [ ] **Story 6: Day close**

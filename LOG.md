@@ -76,3 +76,24 @@
   until CI/Sid's PC.
 - **Lesson:** define numbering conventions (row-major slots) the day data is
   first stored, not when the board is drawn.
+
+## Story 4: Daily sales entry — Dec 19, 2026
+
+- **Tests first:** RED, incl. Sid's exact 35->39=$20, zero sales, lower than
+  yesterday, beyond ending, unknown, not active, duplicate-scan update,
+  manual fallback. Session scans, running register total, Submit commits
+  (price snapshotted, integer cents). No drop/payout fields.
+- **Review:** code 2 CRITICAL, 2 HIGH; security 2 HIGH (same two money bugs).
+  All fixed: real-calendar date required in the domain (empty date destroyed
+  a committed sale), entry IDs + idempotent append (retried submit
+  double-counted), draft session persisted across view switch/reload, story 5
+  AC amended so marking completed records last->ticketsPerBook revenue,
+  stale-price check at submit, remove-entry escape. Deferred: corrupt-history
+  UI warning/rotating backup, out-of-order date guard, session-vs-day register
+  total (currently session; confirm with Sid), export/backup before real use.
+- **Gates:** typecheck, lint PASS; **52/52 tests**; coverage lines **93.19%**
+  (baseline 91.37 -> 93.19); E2E **4/4**. `npm audit` still 403
+  `policy_denied` in this VM; check exits 1 only there, gate untouched,
+  dependency risk unverified until CI/Sid's PC.
+- **Lesson:** the math was right and the money still leaked at the edges —
+  dates, retries, and unsubmitted state are where tracking apps lose money.

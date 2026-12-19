@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import BooksView from './BooksView'
 import GamesView from './GamesView'
+import SalesView from './SalesView'
 
 const VIEWS = [
   { id: 'games', label: 'Games' },
   { id: 'books', label: 'Books' },
+  { id: 'sales', label: 'Sales' },
 ] as const
 type ViewId = (typeof VIEWS)[number]['id']
 
@@ -35,7 +37,7 @@ export default function App() {
           </button>
         ))}
       </nav>
-      {view === 'games' ? <GamesView /> : <BooksView />}
+      {view === 'games' ? <GamesView /> : view === 'books' ? <BooksView /> : <SalesView />}
     </main>
   )
 }

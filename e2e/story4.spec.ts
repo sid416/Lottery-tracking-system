@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/test'
+
+test('story 4: activate, scan sales, running total, submit persists', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /books/i }).click()
+  await page.getByLabel(/barcode/i).fill('90001-111222-035')
+  await page.getByLabel(/barcode/i).press('Enter')
+  await page.getByLabel(/book to activate/i).selectOption('90001-111222')
+  await page.getByLabel(/location/i).selectOption('green')
+  await page.getByLabel(/slot/i).fill('7')
+  await page.getByRole('button', { name: /put on sale/i }).click()
+  await page.getByRole('button', { name: /sales/i }).click()
+  await page.getByLabel(/ticket barcode/i).fill('90001-111222-039')
+  await page.getByLabel(/ticket barcode/i).press('Enter')
+  await expect(page.getByText(/register total: \$20\.00/i)).toBeVisible()
+  await page.getByRole('button', { name: /submit/i }).click()
+  await page.reload()
+  await page.getByRole('button', { name: /sales/i }).click()
+  await expect(page.getByText('90001-111222-039')).toBeVisible()
+})
