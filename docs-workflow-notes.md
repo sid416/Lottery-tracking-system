@@ -36,3 +36,7 @@ Evaluate Entries = unscanned reminder step before Submit.
 - Shift details (per-shift sales entry)
 - Settled books view
 - User info / company info (with configuration story)
+
+## Complete Book Sale
+Single scan box: scan ticket OR Find Ticket (search when barcode unreadable), then Complete.
+Whole remaining book sold in one action. Find/search fallback is needed wherever scanning is primary.
