@@ -4,7 +4,7 @@ One story per iteration. Top unchecked story first. Acceptance criteria (AC)
 are the contract tests are written from. Sample data only, never real
 customer or store data.
 
-- [ ] **Story 1: Game info** — add/edit games manually.
+- [x] **Story 1: Game info** — add/edit games manually.
   - Add game: number (unique, required), name (required), price > 0,
     tickets per book a positive integer.
   - Duplicate game number rejected with a visible error; no record added.
@@ -28,11 +28,21 @@ customer or store data.
   - Activation records date and starting ticket.
 
 - [ ] **Story 4: Daily sales entry** — scan each active book's current ticket.
-  - **OPEN QUESTION (do not guess; Sid must answer before this story starts):
-    do ticket numbers count up or down as tickets sell, and does the scan
-    read the next ticket to sell or the last one sold?**
+  - Answered by Sid (Dec 19, 2026): tickets sell sequentially in
+    INCREASING order, starting at zero on activation. Typical book sizes:
+    $5 crossword 60 tickets, $10 = 30, $20 = 20, $30 = 20 (game entry is
+    manual: name, cost, tickets per book).
+  - Confirmed by Sid (Dec 19, 2026): zero-based numbering (a $5 60-ticket
+    book is 000-059). The day-end scan reads the ticket still in the
+    dispenser (next to sell), so scan number = tickets sold so far in the
+    book; daily sold = today scan - yesterday scan. A completed book has
+    all tickets sold and no ticket left to scan. Open question closed.
   - Yesterday's ending number is today's beginning number, automatically.
   - Tickets sold and dollars (integer cents) computed per book and in total.
+  - Worked example (Sid, Dec 19, 2026): yesterday scan 35, today scan 39
+    = 4 tickets; on a $5 game that is $20 in sales. This exact case is a test.
+  - Each scan during sales entry updates a visible running register total
+    (total sales amount so far this session/day).
   - Impossible movement (negative sales, more than the book holds) flagged,
     not silently accepted.
 
@@ -66,3 +76,9 @@ customer or store data.
 - [ ] **Story 11: Configuration and account details**
   - Store settings (name, locations, thresholds) persisted and validated.
   - No real account credentials stored in the app.
+
+- [ ] **Follow-ups from story 1 review**
+  - Before story 2: decide digits-only game numbers and sane caps
+    (name/number length, price, tickets per book).
+  - Delete/archive a game (seeded samples currently permanent).
+  - Revisit game renumbering once books reference game numbers.
