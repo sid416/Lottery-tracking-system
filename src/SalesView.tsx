@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { bookKey, findGame, loadBooks, localToday, saveBooks, type Book } from './books'
+import { bookKey, findGame, loadBooks, localToday, locationLabel, saveBooks, type Book } from './books'
 import { formatCents, loadGames } from './games'
 import {
-  appendSales, commitSales, loadDraft, loadSales, recordSale, saveDraft, saveSales, scanSale, sessionTotal,
+  appendSales, commitSales, historyConflict, loadDraft, loadSales, markCompleted, recordSale, saveDraft, saveSales, scanSale,
+  sessionTotal,
   unscannedBooks, type SaleEntry,
 } from './sales'
 
@@ -10,7 +11,7 @@ const pad = (n: number) => String(n).padStart(3, '0')
 
 export default function SalesView() {
   const [books, setBooks] = useState<Book[]>(() => loadBooks(localStorage))
-  const [games] = useState(() => loadGames(localStorage))
+  const [games, setGames] = useState(() => loadGames(localStorage))
   const [draft] = useState(() => loadDraft(localStorage))
   const [entries, setEntries] = useState<SaleEntry[]>(draft?.entries ?? [])
   const [date, setDate] = useState(draft?.date ?? localToday())
@@ -25,6 +26,7 @@ export default function SalesView() {
   const [notice, setNotice] = useState('')
   const [manualKey, setManualKey] = useState('')
   const [manualTicket, setManualTicket] = useState('')
+  const [reminderTickets, setReminderTickets] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
 
   function accept(result: ReturnType<typeof scanSale>) {
@@ -36,10 +38,14 @@ export default function SalesView() {
     }
     setEntries(result.entries)
     setErrors([])
-    setNotice(`${bookKey(result.entry)} ${result.updated ? 'updated' : 'recorded'}: ` +
-      `${result.entry.sold} sold, ${formatCents(result.entry.amountCents)}`)
+    setNotice(result.entry.kind === 'completed'
+      ? `${bookKey(result.entry)} marked completed: ${result.entry.sold} sold, ` +
+        `${formatCents(result.entry.amountCents)} final sale — takes effect on Submit`
+      : `${bookKey(result.entry)} ${result.updated ? 'updated' : 'recorded'}: ` +
+        `${result.entry.sold} sold, ${formatCents(result.entry.amountCents)}`)
     setBarcode('')
     setManualTicket('')
+    setReminderTickets((t) => ({ ...t, [bookKey(result.entry)]: '' }))
     inputRef.current?.focus()
   }
 
@@ -49,24 +55,55 @@ export default function SalesView() {
       return
     }
     const current = loadBooks(localStorage)
+    const freshGames = loadGames(localStorage)
+    // Every abort below refreshes books and games, so the screen the user
+    // re-checks (and any re-scan) is the current one, not the stale one.
+    const abort = (message: string) => {
+      setBooks(current)
+      setGames(freshGames)
+      setNotice('')
+      setErrors([message])
+    }
     // A book changed in another tab since scanning must not be silently overwritten.
     const stale = entries.find((e) => {
       const b = current.find((x) => bookKey(x) === bookKey(e))
       return !b || b.status !== 'active' || (b.currentTicket ?? b.receivedTicket) !== e.lastTicket
     })
     if (stale) {
-      setBooks(current)
-      setErrors([`Book ${bookKey(stale)} changed since it was scanned. List refreshed; re-check this session.`])
+      abort(`Book ${bookKey(stale)} changed since it was scanned. List refreshed; re-check this session.`)
       return
     }
-    const freshGames = loadGames(localStorage)
-    const repriced = entries.find((e) => findGame(freshGames, e.gameNumber)?.priceCents !== e.priceCents)
-    if (repriced) {
-      setErrors([`Game ${repriced.gameNumber} price changed since scanning. Remove that entry and re-scan it.`])
+    // The acknowledgement was for the unscanned books on screen. If the
+    // fresh set differs at all -- a book activated in another tab, one
+    // completed there, even a same-size swap -- that click never saw this
+    // list, so nothing submits until the refreshed list is acknowledged.
+    const shown = unscannedBooks(books, entries).map(bookKey).sort()
+    const fresh = unscannedBooks(current, entries)
+    if (shown.join() !== fresh.map(bookKey).sort().join()) {
+      abort(`Active books changed since this list was shown: now ${fresh.length} unscanned` +
+        `${fresh.length ? ` (${fresh.map(bookKey).join(', ')})` : ''}. Nothing was submitted; ` +
+        'list refreshed — review the unscanned books, then submit again if you still want to.')
+      return
+    }
+    // Price and book size: a game edited since counting must not commit a
+    // scan past the ending or a final sale to the wrong ending.
+    const changed = entries.find((e) => {
+      const g = findGame(freshGames, e.gameNumber)
+      return !g || g.priceCents !== e.priceCents ||
+        (e.kind === 'completed' ? e.currentTicket !== g.ticketsPerBook : e.currentTicket >= g.ticketsPerBook)
+    })
+    if (changed) {
+      abort(`Game ${changed.gameNumber} price or book size changed since counting. Remove that entry and re-check it.`)
+      return
+    }
+    const history = loadSales(localStorage)
+    const conflict = historyConflict(history, entries)
+    if (conflict) {
+      abort(conflict)
       return
     }
     const nextBooks = commitSales(current, entries)
-    if (!saveSales(localStorage, appendSales(loadSales(localStorage), entries)) ||
+    if (!saveSales(localStorage, appendSales(history, entries)) ||
         !saveBooks(localStorage, nextBooks)) {
       setErrors(['Could not save — storage unavailable or full.'])
       return
@@ -79,6 +116,11 @@ export default function SalesView() {
   }
 
   const open = books.filter((b) => b.status === 'active')
+  // Entries whose book left the active list (completed/removed in another
+  // tab, or a restored draft) have no table row. They must still be visible
+  // and removable, or one orphan blocks the session, the date, and Submit.
+  const orphans = entries.filter((e) => !open.some((b) => bookKey(b) === bookKey(e)))
+  const unscanned = unscannedBooks(books, entries)
   const total = sessionTotal(entries)
 
   return (
@@ -134,17 +176,68 @@ export default function SalesView() {
                 <td>{game ? formatCents(game.priceCents) : '?'}</td>
                 <td>{b.serial}</td>
                 <td>{bookKey(b)}-{pad(b.currentTicket ?? b.receivedTicket)}</td>
-                <td>{e ? pad(e.currentTicket) : ''}</td>
+                <td>{e ? `${pad(e.currentTicket)}${e.kind === 'completed' ? ' (completed)' : ''}` : ''}</td>
                 <td>{e ? e.sold : ''}</td>
-                <td>{e && <button type="button" onClick={() => setEntries(entries.filter((x) => x !== e))}>Remove {b.serial}</button>}</td>
+                <td>{e && <button type="button" onClick={() => setEntries(entries.filter((x) => x !== e))}>Remove {b.serial} · {bookKey(b)}</button>}</td>
               </tr>
             )
           })}
         </tbody>
       </table>
-      <p>Open books: {open.length} · Not scanned yet: {unscannedBooks(books, entries).length}</p>
+      {orphans.length > 0 && (
+        <section>
+          <h3>Entries whose book is no longer active ({orphans.length})</h3>
+          <p>These were counted this session, but the book is no longer on
+            sale, so they cannot be submitted. Remove each one to continue.</p>
+          <ul>
+            {orphans.map((e) => (
+              <li key={e.id}>
+                <span>{bookKey(e)} · {e.kind === 'completed' ? 'completed' : 'scan'} ·{' '}
+                  {pad(e.lastTicket)} to {pad(e.currentTicket)} · {e.sold} sold,{' '}
+                  {formatCents(e.amountCents)}</span>{' '}
+                <button type="button"
+                  onClick={() => setEntries(entries.filter((x) => x !== e))}>
+                  Remove {e.serial} · {bookKey(e)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {unscanned.length > 0 && (
+        <section>
+          <h3>Evaluate entries — unscanned books ({unscanned.length})</h3>
+          <p>Active books not counted in this session. Count each one, mark it
+            completed, or choose to submit without it.</p>
+          <ul>
+            {unscanned.map((b) => (
+              <li key={bookKey(b)}>
+                <span>{bookKey(b)} · {findGame(games, b.gameNumber)?.name ?? '?'} ·{' '}
+                  {locationLabel(b.location)} · last {pad(b.currentTicket ?? b.receivedTicket)}</span>
+                <form onSubmit={(e) => { e.preventDefault()
+                  accept(recordSale(books, games, entries, bookKey(b), reminderTickets[bookKey(b)] ?? '', date, sessionId)) }} noValidate>
+                  <label>
+                    Ticket # for {b.serial} · {bookKey(b)}
+                    <input value={reminderTickets[bookKey(b)] ?? ''} maxLength={3}
+                      onChange={(e) => setReminderTickets((t) => ({ ...t, [bookKey(b)]: e.target.value }))} />
+                  </label>
+                  <button type="submit">Count {b.serial} · {bookKey(b)}</button>
+                </form>
+                <button type="button"
+                  onClick={() => accept(markCompleted(books, games, entries, bookKey(b), date, sessionId))}>
+                  Mark completed {b.serial} · {bookKey(b)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p>Open books: {open.length} · Not scanned yet: {unscanned.length}</p>
       <p>Register total: {formatCents(total.cents)} ({total.tickets} tickets)</p>
-      <button type="button" onClick={submit}>Submit</button>
+      {/* A partial count is never submitted silently: the button says so. */}
+      <button type="button" onClick={submit}>
+        {entries.length > 0 && unscanned.length > 0 ? `Submit anyway — ${unscanned.length} unscanned` : 'Submit'}
+      </button>
     </section>
   )
 }

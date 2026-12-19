@@ -46,15 +46,35 @@ customer or store data.
   - Impossible movement (negative sales, more than the book holds) flagged,
     not silently accepted.
 
-- [ ] **Story 5: Unscanned reminder**
-  - After counting, list active books not scanned today.
+- [x] **Story 5: Unscanned reminder**
+  - Session-scoped reminder (amended Dec 19, 2026, story 5 review): list
+    active books not counted in the current counting session/shift — not
+    "not scanned today". A book counted in an earlier shift today shows up
+    again this session (err toward recounting); a zero-sale scan counts as
+    counted; inventory and completed books never appear.
   - From the list: scan the book, or mark it completed. Marking completed
     MUST record the final sale (last ticket -> ticketsPerBook, integer
     cents) — the last tickets have nothing to scan and must not vanish.
-  - Day cannot close with unscanned books unresolved.
+  - A partial session submit requires explicit acknowledgement: the
+    unscanned books are listed and the button says "Submit anyway — N
+    unscanned", never a silent skip. If the active/unscanned set changed
+    since that list was shown (e.g. a book activated in another tab),
+    submit aborts, refreshes the list, and requires re-acknowledgement.
+    A session submit is not a day close and does not lock anything; the
+    hard "cannot close unresolved" gate is story 6.
 
 - [ ] **Story 6: Day close**
   - Enter online sales, online cancels, online payouts, instant payouts.
+  - Day cannot close with active books unresolved that day across sessions
+    (moved here from story 5, Dec 19, 2026): every book that must be
+    accounted for that calendar day needs a sale record dated that day,
+    from any shift — a zero-sale scan counts as resolved, and a book
+    completed that day is resolved even though it is no longer active.
+    The story 6 plan must define "unresolved that day" exactly before
+    tests: books activated that day, books completed/expired that day,
+    earlier-shift sessions, and books active at close with only older
+    records. Unresolved books are listed and block the close; there is no
+    submit-anyway for a day close unless Sid asks for one.
   - Daily net computed in integer cents; day locks after close.
   - Negative or malformed amounts rejected.
 

@@ -5,6 +5,8 @@ import type { Game, StorageLike } from './games'
 
 export interface SaleEntry {
   id: string
+  // Absent on story 4 records, which are scans.
+  kind?: 'scan' | 'completed'
   date: string
   gameNumber: string
   serial: string
@@ -25,26 +27,58 @@ export function isRealDate(date: string): boolean {
   return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3])
 }
 
-function apply(books: Book[], games: Game[], entries: SaleEntry[],
-  gameNumber: string, serial: string, ticket: number, date: string, sessionId: string): Result {
-  if (!isRealDate(date)) return { errors: ['Pick a real date before scanning.'] }
-  const key = `${gameNumber}-${serial}`
+function activeBook(books: Book[], games: Game[], key: string, date: string):
+  { book: Book; game: Game; last: number } | { errors: string[] } {
+  if (!isRealDate(date)) return { errors: ['Pick a real date before counting.'] }
   const book = books.find((b) => bookKey(b) === key)
   if (!book) return { errors: [`Unknown book ${key}.`] }
   if (book.status !== 'active')
     return { errors: [`Book ${key} is not active (${book.status}); only active books sell.`] }
-  const game = findGame(games, gameNumber)
-  if (!game) return { errors: [`Game ${gameNumber} no longer exists.`] }
-  const last = book.currentTicket ?? book.receivedTicket
+  const game = findGame(games, book.gameNumber)
+  if (!game) return { errors: [`Game ${book.gameNumber} no longer exists.`] }
+  return { book, game, last: book.currentTicket ?? book.receivedTicket }
+}
+
+/** One entry per book per session: a new entry replaces the book's old one. */
+function upsert(entries: SaleEntry[], entry: SaleEntry): Result {
+  const updated = entries.some((e) => bookKey(e) === bookKey(entry))
+  return { entry, updated,
+    entries: updated ? entries.map((e) => (bookKey(e) === bookKey(entry) ? entry : e)) : [...entries, entry] }
+}
+
+function apply(books: Book[], games: Game[], entries: SaleEntry[],
+  gameNumber: string, serial: string, ticket: number, date: string, sessionId: string): Result {
+  const key = `${gameNumber}-${serial}`
+  const found = activeBook(books, games, key, date)
+  if ('errors' in found) return found
+  const { game, last } = found
   if (ticket < last)
     return { errors: [`Ticket ${ticket} is lower than yesterday's ${last} for ${key}; sales cannot be negative.`] }
   if (ticket >= game.ticketsPerBook)
     return { errors: [`Ticket ${ticket} does not exist in a ${game.ticketsPerBook}-ticket book; a sold-out book gets marked completed.`] }
-  const entry: SaleEntry = { id: `${sessionId}:${key}`, date, gameNumber, serial, lastTicket: last, currentTicket: ticket,
-    sold: ticket - last, priceCents: game.priceCents, amountCents: (ticket - last) * game.priceCents }
-  const updated = entries.some((e) => bookKey(e) === key)
-  return { entry, updated,
-    entries: updated ? entries.map((e) => (bookKey(e) === key ? entry : e)) : [...entries, entry] }
+  return upsert(entries, { id: `${sessionId}:${key}`, kind: 'scan', date, gameNumber, serial,
+    lastTicket: last, currentTicket: ticket, sold: ticket - last, priceCents: game.priceCents,
+    amountCents: (ticket - last) * game.priceCents })
+}
+
+/**
+ * Sold-out book: record the final sale last -> ticketsPerBook as a session
+ * entry (the last tickets have nothing to scan and must not vanish). The
+ * book itself only completes, and its slot only frees, on Submit.
+ */
+export function markCompleted(books: Book[], games: Game[], entries: SaleEntry[],
+  key: string, date: string, sessionId = 'session'): Result {
+  const found = activeBook(books, games, key, date)
+  if ('errors' in found) return found
+  const { book, game, last } = found
+  if (last >= game.ticketsPerBook)
+    return { errors: [`Book ${key} is at ticket ${last} in a ${game.ticketsPerBook}-ticket book; ` +
+      'nothing remaining to sell, so no final sale can be recorded.'] }
+  const sold = game.ticketsPerBook - last
+  return upsert(entries, { id: `${sessionId}:${key}`, kind: 'completed', date,
+    gameNumber: book.gameNumber, serial: book.serial, lastTicket: last,
+    currentTicket: game.ticketsPerBook, sold, priceCents: game.priceCents,
+    amountCents: sold * game.priceCents })
 }
 
 export function scanSale(books: Book[], games: Game[], entries: SaleEntry[],
@@ -72,7 +106,11 @@ export function sessionTotal(entries: SaleEntry[]): { tickets: number; cents: nu
 export function commitSales(books: Book[], entries: SaleEntry[]): Book[] {
   return books.map((b) => {
     const e = entries.find((x) => bookKey(x) === bookKey(b))
-    return e ? { ...b, currentTicket: e.currentTicket } : b
+    if (!e) return b
+    // A completed book leaves its location, so the slot can be reused.
+    return e.kind === 'completed'
+      ? { ...b, status: 'completed' as const, currentTicket: e.currentTicket, location: undefined }
+      : { ...b, currentTicket: e.currentTicket }
   })
 }
 
@@ -85,13 +123,22 @@ function isEntry(v: unknown): v is SaleEntry {
   if (typeof v !== 'object' || v === null) return false
   const e = v as Record<string, unknown>
   const ints = [e.lastTicket, e.currentTicket, e.sold, e.priceCents, e.amountCents]
-  return typeof e.id === 'string' && e.id.length > 0 && typeof e.date === 'string' && isRealDate(e.date) &&
+  return typeof e.id === 'string' && e.id.length > 0 &&
+    (e.kind === undefined || e.kind === 'scan' || (e.kind === 'completed' && (e.sold as number) > 0)) &&
+    typeof e.date === 'string' && isRealDate(e.date) &&
     typeof e.gameNumber === 'string' && /^\d+$/.test(e.gameNumber) &&
     typeof e.serial === 'string' && /^\d{6}$/.test(e.serial) &&
     ints.every((n) => Number.isSafeInteger(n) && (n as number) >= 0) &&
     (e.priceCents as number) > 0 &&
     e.sold === (e.currentTicket as number) - (e.lastTicket as number) &&
     e.amountCents === (e.sold as number) * (e.priceCents as number)
+}
+
+function cleanEntry(e: SaleEntry): SaleEntry {
+  return { id: e.id, ...(e.kind ? { kind: e.kind } : {}), date: e.date,
+    gameNumber: e.gameNumber, serial: e.serial, lastTicket: e.lastTicket,
+    currentTicket: e.currentTicket, sold: e.sold, priceCents: e.priceCents,
+    amountCents: e.amountCents }
 }
 
 export function loadSales(storage: StorageLike): SaleEntry[] {
@@ -101,17 +148,15 @@ export function loadSales(storage: StorageLike): SaleEntry[] {
   let parsed: unknown
   try { parsed = JSON.parse(raw) } catch { backup(storage, raw); return [] }
   if (!Array.isArray(parsed)) { backup(storage, raw); return [] }
-  const entries = parsed.filter(isEntry).map((e) => ({ id: e.id, date: e.date, gameNumber: e.gameNumber,
-    serial: e.serial, lastTicket: e.lastTicket, currentTicket: e.currentTicket, sold: e.sold,
-    priceCents: e.priceCents, amountCents: e.amountCents }))
+  const entries = parsed.filter(isEntry).map(cleanEntry)
   if (entries.length !== parsed.length) backup(storage, raw)
   return entries
 }
 
-function backup(storage: StorageLike, raw: string): void {
+function backup(storage: StorageLike, raw: string, key = STORAGE_KEY): void {
   try {
-    if (storage.getItem(STORAGE_KEY + '.backup') === null)
-      storage.setItem(STORAGE_KEY + '.backup', raw)
+    if (storage.getItem(key + '.backup') === null)
+      storage.setItem(key + '.backup', raw)
   } catch { /* storage unavailable */ }
 }
 
@@ -119,22 +164,76 @@ export function saveSales(storage: StorageLike, entries: SaleEntry[]): boolean {
   try { storage.setItem(STORAGE_KEY, JSON.stringify(entries)); return true } catch { return false }
 }
 
-/** Idempotent append: a retried submit never double-counts an entry. */
+/** Idempotent append: a retried submit never double-counts an entry,
+ * and a repeated ID inside one batch is only appended once. */
 export function appendSales(existing: SaleEntry[], entries: SaleEntry[]): SaleEntry[] {
   const ids = new Set(existing.map((e) => e.id))
-  return [...existing, ...entries.filter((e) => !ids.has(e.id))]
+  const fresh = entries.filter((e) => !ids.has(e.id) && ids.add(e.id))
+  return [...existing, ...fresh]
+}
+
+function sameEntry(a: SaleEntry, b: SaleEntry): boolean {
+  return a.id === b.id && (a.kind ?? 'scan') === (b.kind ?? 'scan') &&
+    a.date === b.date && bookKey(a) === bookKey(b) &&
+    a.lastTicket === b.lastTicket && a.currentTicket === b.currentTicket &&
+    a.sold === b.sold && a.priceCents === b.priceCents && a.amountCents === b.amountCents
+}
+
+/**
+ * Money already in history must never be sold twice. Returns a visible
+ * reason to abort a submit, or null. An identical entry ID is the one
+ * allowed repeat (a retry after sales saved but books did not);
+ * the same ID with different numbers, a second completed final sale for
+ * a book, or any ticket range overlapping a recorded sale all abort.
+ * Adjacent ranges (yesterday ended where today begins) and zero-sale
+ * scans are fine. Story 9 undo must revisit this: undoing a completed
+ * book and re-selling its tickets needs a reversal/audit record first,
+ * not a silent pass through this guard.
+ */
+export function historyConflict(history: SaleEntry[], entries: SaleEntry[]): string | null {
+  for (const e of entries) {
+    const sameId = history.find((h) => h.id === e.id)
+    if (sameId && !sameEntry(sameId, e))
+      return `Entry for ${bookKey(e)} was already submitted with different numbers. ` +
+        'Nothing was saved; remove that entry and re-check the book.'
+    const prior = history.filter((h) => h.id !== e.id && bookKey(h) === bookKey(e))
+    if (e.kind === 'completed' && prior.some((h) => h.kind === 'completed'))
+      return `Book ${bookKey(e)} already has a completed final sale in history. ` +
+        'Nothing was saved; a second final sale would double-count it.'
+    if (prior.some((h) => e.sold > 0 && h.sold > 0 &&
+        e.lastTicket < h.currentTicket && h.lastTicket < e.currentTicket))
+      return `Entry for ${bookKey(e)} overlaps a sale already in history ` +
+        '(those tickets were already sold). Nothing was saved; remove that entry and re-check the book.'
+  }
+  return null
 }
 
 export interface SalesDraft { date: string; sessionId: string; entries: SaleEntry[] }
 const DRAFT_KEY = STORAGE_KEY + '.draft'
 export function loadDraft(storage: StorageLike): SalesDraft | null {
-  try {
-    const raw = storage.getItem(DRAFT_KEY)
-    if (!raw) return null
-    const d = JSON.parse(raw) as SalesDraft
-    return isRealDate(d.date) && typeof d.sessionId === 'string' && Array.isArray(d.entries) &&
-      d.entries.every(isEntry) ? d : null
-  } catch { return null }
+  let raw: string | null
+  try { raw = storage.getItem(DRAFT_KEY) } catch { return null }
+  if (!raw) return null
+  let d: unknown
+  try { d = JSON.parse(raw) } catch { backup(storage, raw, DRAFT_KEY); return null }
+  if (d === null) return null
+  const draft = d as Partial<SalesDraft>
+  if (typeof d !== 'object' || typeof draft.date !== 'string' || !isRealDate(draft.date) ||
+      typeof draft.sessionId !== 'string' || !draft.sessionId || !Array.isArray(draft.entries)) {
+    backup(storage, raw, DRAFT_KEY)
+    return null
+  }
+  // Keep every entry that is still trustworthy instead of nuking the whole
+  // unsubmitted count over one bad row: valid shape, dated the draft's day,
+  // and the first entry only per book and per ID (one entry per book per
+  // session is the invariant; later duplicates are corruption, not edits).
+  // Anything discarded leaves the raw draft backed up first.
+  const ids = new Set<string>(), books = new Set<string>()
+  const entries = draft.entries.filter((e): e is SaleEntry => isEntry(e) && e.date === draft.date &&
+    !ids.has(e.id) && !books.has(bookKey(e)) && !!ids.add(e.id) && !!books.add(bookKey(e)))
+    .map(cleanEntry)
+  if (entries.length !== draft.entries.length) backup(storage, raw, DRAFT_KEY)
+  return entries.length ? { date: draft.date, sessionId: draft.sessionId, entries } : null
 }
 export function saveDraft(storage: StorageLike, draft: SalesDraft | null): void {
   try { storage.setItem(DRAFT_KEY, JSON.stringify(draft)) } catch { /* unavailable */ }

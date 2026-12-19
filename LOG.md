@@ -97,3 +97,11 @@
   dependency risk unverified until CI/Sid's PC.
 - **Lesson:** the math was right and the money still leaked at the edges —
   dates, retries, and unsubmitted state are where tracking apps lose money.
+
+## Story 5: Unscanned reminder — Dec 19, 2026
+
+- **Tests first:** 13 new unit/UI RED + E2E RED. Session-scoped reminder (earlier-shift books reappear; zero-sale counts), completed = draft entry recording last->ticketsPerBook integer cents (55->60 $5 = $25), slot freed on submit, explicit "Submit anyway — N unscanned" label. True two-step incompatible with unedited story-4 UI test; disclosed in PLAN, not hidden. Day-close hard gate moved explicitly into story 6 AC.
+- **Review:** fresh subagents following ported ECC skills, not ECC agents. Code 2 HIGH, security 1 HIGH (same deadlock). Fixed: orphan entries removable independent of active rows; submit recomputes unscanned set from fresh storage and aborts for re-acknowledgement if changed; games refresh; draft dedupe/keep-valid/backup; batch dedupe; history conflict guard (ID changed, second completion, overlapping ticket range). Story 9 undo must add reversal records before re-selling tickets.
+- **Gates:** typecheck, lint PASS; **79/79 tests**; coverage **95.21%** (93.19 -> 95.21); E2E **5/5**. `npm audit` 403 policy_denied in VM, gate untouched, dependency risk unverified until CI/Sid's PC.
+- **Open question remains:** register total session-only vs whole-day; left session-only, Sid to confirm.
+- **Lesson:** acknowledgement must be checked against fresh data, or it is theatre.
