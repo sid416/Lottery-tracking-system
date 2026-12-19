@@ -113,3 +113,11 @@
 - **Gates:** **122/122**, coverage **95.9%** (95.21 -> 95.9), E2E **6/6**, typecheck/lint PASS. npm audit 403 VM, gate untouched.
 - **Open questions for Sid:** (1) online sales on terminal report gross or already net of cancels? Formula subtracts cancels; if report is net, double-subtract. (2) register total session-only vs whole-day, still session-only.
 - **Lesson:** a lock must fail closed; corrupt data silently unlocking a day is worse than blocking.
+
+## Story 7: Book sale — Dec 19, 2026
+
+- **Tests first:** 27 RED + E2E. Scan or Find Ticket (typed physical ticket exact match), remaining x price cents (039/60 $5 = $105), confirm showing amount, snapshot-bound, location freed, kind book-sale final for day close.
+- **Review:** fresh subagents ported ECC skills not agents; code 1 HIGH security 2 HIGH. Fixed duplicate-ID damaged, games fail-closed, active-final blocks close + recorded-entry recovery (no new money, even closed day), caps, ticket gap, any entry after final aborts.
+- **Gates:** **161/161**, coverage **96.94%**, E2E **7/7**. npm audit 403 VM.
+- **Open:** inventory whole-book sales? Currently inactive rejected. Cancels gross/net and register total still open.
+- **Lesson:** recovery is its own state transition, not quoting again.

@@ -100,6 +100,18 @@ export function loadGames(storage: StorageLike): Game[] {
     return []
   }
   if (raw === null) {
+    // First run only. Once books exist (or their key is unreadable), an
+    // absent games key is wiped data, not a fresh install: seeding samples
+    // here would hide it from damagedDataError and price real books from
+    // fictional games. The books key is read raw -- books.ts imports this
+    // file, so loadBooks cannot be called from here.
+    let booksRaw: string | null = null
+    try { booksRaw = storage.getItem('storeops.books.v1') } catch { /* unavailable */ }
+    if (booksRaw !== null) {
+      let books: unknown
+      try { books = JSON.parse(booksRaw) } catch { books = undefined }
+      if (!Array.isArray(books) || books.length) return []
+    }
     saveGames(storage, SAMPLE_GAMES)
     return [...SAMPLE_GAMES]
   }

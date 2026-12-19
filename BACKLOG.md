@@ -78,7 +78,7 @@ customer or store data.
   - Daily net computed in integer cents; day locks after close.
   - Negative or malformed amounts rejected.
 
-- [ ] **Story 7: Book sale**
+- [x] **Story 7: Book sale**
   - Sell a whole book in one action; remaining tickets x price recorded.
   - Book leaves its location and is marked completed via book sale.
 

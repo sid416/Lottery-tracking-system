@@ -1,12 +1,12 @@
 // Daily sales entry. Scan = next ticket in the dispenser (zero-based), so
 // sold = scan - yesterday. Money integer cents, price snapshotted per record.
 import { bookKey, findGame, parseBarcode, type Book } from './books'
-import { backupRaw, type Game, type StorageLike } from './games'
+import { backupRaw, normalizeGameNumber, type Game, type StorageLike } from './games'
 
 export interface SaleEntry {
   id: string
   // Absent on story 4 records, which are scans.
-  kind?: 'scan' | 'completed'
+  kind?: 'scan' | 'completed' | 'book-sale'
   date: string
   gameNumber: string
   serial: string
@@ -18,6 +18,25 @@ export interface SaleEntry {
 }
 
 const STORAGE_KEY = 'storeops.sales.v1'
+
+/**
+ * A final sale ends a book: sold out ('completed', story 5) or the whole
+ * remaining book sold at once ('book-sale', story 7). Every place that
+ * cares -- completing the book, refusing a second final sale, day-close
+ * accounting -- must treat both alike, so there is one predicate.
+ */
+export function isFinalSale(e: SaleEntry): boolean {
+  return e.kind === 'completed' || e.kind === 'book-sale'
+}
+
+/** A book's final sales, one per ID (first row, like the loader): duplicate-ID
+ * rows in storage are damaged data, and one ID is never two sales. */
+export function finalSalesFor(history: SaleEntry[], key: string): SaleEntry[] {
+  const ids = new Set<string>()
+  return history.filter((e) => bookKey(e) === key && isFinalSale(e) &&
+    !ids.has(e.id) && !!ids.add(e.id))
+}
+
 type Result = { entries: SaleEntry[]; entry: SaleEntry; updated: boolean } | { errors: string[] }
 
 export function isRealDate(date: string): boolean {
@@ -132,7 +151,7 @@ export function commitSales(books: Book[], entries: SaleEntry[]): Book[] {
     const e = entries.find((x) => bookKey(x) === bookKey(b))
     if (!e) return b
     // A completed book leaves its location, so the slot can be reused.
-    return e.kind === 'completed'
+    return isFinalSale(e)
       ? { ...b, status: 'completed' as const, currentTicket: e.currentTicket, location: undefined }
       : { ...b, currentTicket: e.currentTicket }
   })
@@ -147,13 +166,25 @@ function isEntry(v: unknown): v is SaleEntry {
   if (typeof v !== 'object' || v === null) return false
   const e = v as Record<string, unknown>
   const ints = [e.lastTicket, e.currentTicket, e.sold, e.priceCents, e.amountCents]
-  return typeof e.id === 'string' && e.id.length > 0 &&
-    (e.kind === undefined || e.kind === 'scan' || (e.kind === 'completed' && (e.sold as number) > 0)) &&
+  // Bounded like the game that produced it: a book holds at most 1000
+  // tickets at at most $1,000 each, so an entry is at most $1,000,000.
+  // The game number must be the normalized one books carry (1975, never
+  // 01975), or the record would name a book that does not exist.
+  return typeof e.id === 'string' && e.id.length > 0 && e.id.length <= 128 &&
+    (e.kind === undefined || e.kind === 'scan' ||
+      (e.kind === 'completed' && (e.sold as number) > 0) ||
+      // A book sale's ID is deterministic (one per book ever, story 7), so
+      // a book-sale row under any other ID is not one this app wrote.
+      (e.kind === 'book-sale' && (e.sold as number) > 0 &&
+        e.id === `book-sale:${e.gameNumber as string}-${e.serial as string}`)) &&
     typeof e.date === 'string' && isRealDate(e.date) &&
-    typeof e.gameNumber === 'string' && /^\d+$/.test(e.gameNumber) &&
+    typeof e.gameNumber === 'string' && /^\d{1,10}$/.test(e.gameNumber) &&
+    e.gameNumber === normalizeGameNumber(e.gameNumber) &&
     typeof e.serial === 'string' && /^\d{6}$/.test(e.serial) &&
     ints.every((n) => Number.isSafeInteger(n) && (n as number) >= 0) &&
-    (e.priceCents as number) > 0 &&
+    (e.lastTicket as number) <= 1000 && (e.currentTicket as number) <= 1000 &&
+    (e.sold as number) <= 1000 && (e.priceCents as number) > 0 &&
+    (e.priceCents as number) <= 100_000 && (e.amountCents as number) <= 100_000_000 &&
     e.sold === (e.currentTicket as number) - (e.lastTicket as number) &&
     e.amountCents === (e.sold as number) * (e.priceCents as number)
 }
@@ -172,7 +203,13 @@ export function loadSales(storage: StorageLike): SaleEntry[] {
   let parsed: unknown
   try { parsed = JSON.parse(raw) } catch { backup(storage, raw); return [] }
   if (!Array.isArray(parsed)) { backup(storage, raw); return [] }
-  const entries = parsed.filter(isEntry).map(cleanEntry)
+  // An entry ID is written once, ever (appendSales dedupes), so a second
+  // row under the same ID -- identical or not -- is corruption, not a
+  // retry. Dropping it (raw backed up) makes damagedDataError fail closed
+  // on the row count instead of quietly counting one copy.
+  const ids = new Set<string>()
+  const entries = parsed.filter((e): e is SaleEntry =>
+    isEntry(e) && !ids.has(e.id) && !!ids.add(e.id)).map(cleanEntry)
   if (entries.length !== parsed.length) backup(storage, raw)
   return entries
 }
@@ -202,23 +239,29 @@ export function sameEntry(a: SaleEntry, b: SaleEntry): boolean {
  * Money already in history must never be sold twice. Returns a visible
  * reason to abort a submit, or null. An identical entry ID is the one
  * allowed repeat (a retry after sales saved but books did not);
- * the same ID with different numbers, a second completed final sale for
- * a book, or any ticket range overlapping a recorded sale all abort.
- * Adjacent ranges (yesterday ended where today begins) and zero-sale
+ * the same ID with different numbers (every same-ID row is checked, not
+ * just the first), any new entry at all for a book that already has a
+ * final sale -- scan, zero-sale scan, or another final -- and any ticket
+ * range overlapping a recorded sale all abort. For a book still on sale,
+ * adjacent ranges (yesterday ended where today begins) and zero-sale
  * scans are fine. Story 9 undo must revisit this: undoing a completed
  * book and re-selling its tickets needs a reversal/audit record first,
  * not a silent pass through this guard.
  */
 export function historyConflict(history: SaleEntry[], entries: SaleEntry[]): string | null {
   for (const e of entries) {
-    const sameId = history.find((h) => h.id === e.id)
-    if (sameId && !sameEntry(sameId, e))
+    if (history.filter((h) => h.id === e.id).some((h) => !sameEntry(h, e)))
       return `Entry for ${bookKey(e)} was already submitted with different numbers. ` +
         'Nothing was saved; remove that entry and re-check the book.'
     const prior = history.filter((h) => h.id !== e.id && bookKey(h) === bookKey(e))
-    if (e.kind === 'completed' && prior.some((h) => h.kind === 'completed'))
+    // A book with a final sale has ended: only re-applying that identical
+    // recorded entry (recovery) may touch it. Even a zero-sale scan is a
+    // new record on a book that is gone, and would resolve day closes it
+    // has no business resolving.
+    if (prior.some(isFinalSale))
       return `Book ${bookKey(e)} already has a completed final sale in history. ` +
-        'Nothing was saved; a second final sale would double-count it.'
+        'Nothing was saved; no new entry (scan, zero-sale scan, completed, or book sale) ' +
+        'can be added to a book that already ended.'
     if (prior.some((h) => e.sold > 0 && h.sold > 0 &&
         e.lastTicket < h.currentTicket && h.lastTicket < e.currentTicket))
       return `Entry for ${bookKey(e)} overlaps a sale already in history ` +
@@ -248,7 +291,11 @@ export function loadDraft(storage: StorageLike): SalesDraft | null {
   // session is the invariant; later duplicates are corruption, not edits).
   // Anything discarded leaves the raw draft backed up first.
   const ids = new Set<string>(), books = new Set<string>()
-  const entries = draft.entries.filter((e): e is SaleEntry => isEntry(e) && e.date === draft.date &&
+  // A book sale is committed on its own screen, never a session entry: a
+  // book-sale row here is corruption, and dropping it makes the damaged-
+  // data check fail closed instead of submitting it through Sales entry.
+  const entries = draft.entries.filter((e): e is SaleEntry => isEntry(e) && e.kind !== 'book-sale' &&
+    e.date === draft.date &&
     !ids.has(e.id) && !books.has(bookKey(e)) && !!ids.add(e.id) && !!books.add(bookKey(e)))
     .map(cleanEntry)
   if (entries.length !== draft.entries.length) backup(storage, raw, DRAFT_KEY)

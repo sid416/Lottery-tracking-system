@@ -3,8 +3,8 @@
 // day, from any shift, and there is no submit-anyway. Instant sales are
 // derived from history, never typed. Money is integer cents everywhere.
 import { bookKey, loadBooks, type Book } from './books'
-import { backupRaw, formatCents, parseAmountToCents, type StorageLike } from './games'
-import { isRealDate, loadDraft, loadSales, sameEntry, type SaleEntry, type SalesDraft } from './sales'
+import { backupRaw, formatCents, loadGames, parseAmountToCents, type StorageLike } from './games'
+import { finalSalesFor, isRealDate, loadDraft, loadSales, sameEntry, type SaleEntry, type SalesDraft } from './sales'
 
 export interface DayClose {
   date: string
@@ -100,12 +100,18 @@ export function completedBookIssues(books: Book[], sales: SaleEntry[], date: str
     if (b.status !== 'completed') continue
     if (b.activatedDate && isRealDate(b.activatedDate) && b.activatedDate > date) continue
     const mine = sales.filter((e) => bookKey(e) === bookKey(b))
-    if (mine.some((e) => e.date === date)) continue
-    const finals = mine.filter((e) => e.kind === 'completed')
+    // Finals are validated even when a record dated D exists: a scan on D
+    // must not launder a completed book with no final sale, or two. Both
+    // final kinds (sold out, whole-book sale) end a book alike. Rows are
+    // counted by ID -- duplicate-ID rows in storage are damaged data
+    // (damagedDataError) before this runs on stored figures, and one ID
+    // is one record, never two sales.
+    const finals = finalSalesFor(mine, bookKey(b))
     if (finals.length !== 1) {
       errors.push(`Book ${bookKey(b)} is completed but has ${finals.length} completed final ` +
         'sale(s) in history — damaged data. Nothing was closed; repair the stored data first.')
-    } else if (finals[0].date > date) {
+    } else if (mine.some((e) => e.date === date)) continue // one final, counted on D
+    else if (finals[0].date > date) {
       late.push({ key: bookKey(b), finalDate: finals[0].date })
       warnings.push(`Book ${bookKey(b)} has no sale record dated ${date} and was completed ` +
         `on ${finals[0].date} (its final sale). Tickets it sold before then may be missing ` +
@@ -113,6 +119,30 @@ export function completedBookIssues(books: Book[], sales: SaleEntry[], date: str
     } // final on/before D: resolved by that history
   }
   return { late, warnings, errors }
+}
+
+/**
+ * An active book that already has a final sale is a half-finished save
+ * (the sale recorded, the book update failed) or damaged data. It blocks
+ * every close visibly: its final-sale money is in history, yet it still
+ * holds a location and still demands counting. The way out is recovery
+ * in Book sale, which completes it from the recorded entry with no new
+ * money -- never a new scan, and never closing around it.
+ */
+export function activeBookFinalErrors(books: Book[], sales: SaleEntry[]): string[] {
+  const errors: string[] = []
+  for (const b of books.filter((x) => x.status === 'active')) {
+    const finals = finalSalesFor(sales, bookKey(b))
+    if (finals.length === 1)
+      errors.push(`Book ${bookKey(b)} is still active but already has a final sale in history ` +
+        `(${finals[0].date}, ${formatCents(finals[0].amountCents)}). This day cannot close ` +
+        'until it is finished: use Finish recorded sale in Book sale — it completes the ' +
+        'book and frees its location with no new money.')
+    else if (finals.length > 1)
+      errors.push(`Book ${bookKey(b)} is still active but has ${finals.length} final sales ` +
+        'in history — damaged data. This day cannot close; repair the stored data first.')
+  }
+  return errors
 }
 
 /** Day history that cannot be trusted blocks the close, visibly. */
@@ -154,6 +184,7 @@ export function closeSnapshot(books: Book[], sales: SaleEntry[], closes: DayClos
     day: sales.filter((e) => e.date === input.date).map((e) => JSON.stringify(e)).sort(),
     unresolved: unresolvedBooks(books, sales, input.date).map(bookKey).sort(),
     late: issues.late, completedErrors: issues.errors,
+    activeFinals: activeBookFinalErrors(books, sales),
     closedDates: closes.map((c) => c.date).sort() })
 }
 
@@ -178,6 +209,25 @@ export function damagedDataError(storage: StorageLike): string | null {
     let parsed: unknown
     try { parsed = JSON.parse(raw) } catch { loaded(); bad.push(name); continue }
     if (!Array.isArray(parsed) || loaded() !== parsed.length) bad.push(name)
+  }
+  // Games, with first-run care: an absent key with no books is a fresh
+  // install, and loadGames seeds the samples. An absent key once books
+  // exist means the games those books price from were wiped -- damaged,
+  // and never silently reseeded with samples. Duplicates (1975 and 01975
+  // are one game) and invalid rows drop in the loader, so the row count
+  // catches them like every other array.
+  let gamesRaw: string | null = null
+  try { gamesRaw = storage.getItem('storeops.games.v1') } catch { bad.push('games') }
+  if (gamesRaw === null) {
+    if (!bad.includes('games')) {
+      if (loadBooks(storage).length) bad.push('games')
+      else loadGames(storage) // first run: seed the samples
+    }
+  } else {
+    let parsed: unknown
+    try { parsed = JSON.parse(gamesRaw) } catch { parsed = undefined }
+    const loaded = loadGames(storage).length // backs the raw up if it drops anything
+    if (!Array.isArray(parsed) || loaded !== parsed.length) bad.push('games')
   }
   let draftRaw: string | null = null
   try { draftRaw = storage.getItem('storeops.sales.v1.draft') } catch { bad.push('sales draft') }
@@ -228,7 +278,8 @@ export function closeDay(args: {
       `${unresolved.map(bookKey).join(', ')}. Count each one in Sales entry ` +
       '(a zero-sale scan counts) — a day close has no submit-anyway.')
   const completed = completedBookIssues(books, sales, input.date)
-  errors.push(...completed.errors, ...dayHistoryErrors(books, sales, input.date))
+  errors.push(...completed.errors, ...activeBookFinalErrors(books, sales),
+    ...dayHistoryErrors(books, sales, input.date))
   const amounts = {} as Record<(typeof FIELDS)[number][1], number>
   for (const [field, cents, label] of FIELDS) {
     const value = parseAmountToCents(input[field])

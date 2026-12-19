@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BookSaleView from './BookSaleView'
 import BooksView from './BooksView'
 import DayCloseView from './DayCloseView'
 import GamesView from './GamesView'
@@ -9,6 +10,7 @@ const VIEWS = [
   { id: 'books', label: 'Books' },
   { id: 'sales', label: 'Sales' },
   { id: 'close', label: 'Day close' },
+  { id: 'book-sale', label: 'Book sale' },
 ] as const
 type ViewId = (typeof VIEWS)[number]['id']
 
@@ -40,7 +42,7 @@ export default function App() {
         ))}
       </nav>
       {view === 'games' ? <GamesView /> : view === 'books' ? <BooksView />
-        : view === 'sales' ? <SalesView /> : <DayCloseView />}
+        : view === 'sales' ? <SalesView /> : view === 'close' ? <DayCloseView /> : <BookSaleView />}
     </main>
   )
 }

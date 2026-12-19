@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { bookKey, loadBooks, localToday, locationLabel } from './books'
 import {
-  appendCloseFresh, closeDay, closeSnapshot, dailyNetCents, damagedDataError, instantTotal,
+  activeBookFinalErrors, appendCloseFresh, closeDay, closeSnapshot, dailyNetCents,
+  damagedDataError, instantTotal,
   loadCloses, unresolvedBooks,
   type DayClose, type DayCloseInput,
 } from './close'
@@ -92,6 +93,7 @@ export default function DayCloseView() {
     ? { cents: closed.instantSalesCents, tickets: closed.instantTickets }
     : instantTotal(data.sales, date)
   const unresolved = !closed && isRealDate(date) ? unresolvedBooks(data.books, data.sales, date) : []
+  const activeFinals = activeBookFinalErrors(data.books, data.sales)
   const parsed = FIELDS.map(([field]) => parseAmountToCents(amounts[field]))
   const net = closed ? closed.netCents
     : parsed.every((n) => n !== null)
@@ -126,6 +128,12 @@ export default function DayCloseView() {
               <li key={bookKey(b)}>{bookKey(b)} · {locationLabel(b.location)}</li>
             ))}
           </ul>
+        </section>
+      )}
+      {activeFinals.length > 0 && (
+        <section>
+          <h3>Recorded final sales to finish ({activeFinals.length})</h3>
+          {activeFinals.map((m) => <p key={m}>{m}</p>)}
         </section>
       )}
       {closed && (
