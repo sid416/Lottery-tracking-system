@@ -1,7 +1,7 @@
 // Daily sales entry. Scan = next ticket in the dispenser (zero-based), so
 // sold = scan - yesterday. Money integer cents, price snapshotted per record.
 import { bookKey, findGame, parseBarcode, type Book } from './books'
-import type { Game, StorageLike } from './games'
+import { backupRaw, type Game, type StorageLike } from './games'
 
 export interface SaleEntry {
   id: string
@@ -27,13 +27,36 @@ export function isRealDate(date: string): boolean {
   return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3])
 }
 
-function activeBook(books: Book[], games: Game[], key: string, date: string):
+/** Fresh context for date rules; optional so old callers keep their contract. */
+export interface SaleDateContext { today?: string; history?: SaleEntry[] }
+
+/**
+ * A sale cannot be dated in the future, before the book was put on sale, or
+ * before that book's latest history record (backdating past a recorded day
+ * would rewrite which day earned the money; same-day later shifts are fine).
+ */
+export function entryDateError(book: Book, date: string, ctx: SaleDateContext = {}): string | null {
+  if (ctx.today && date > ctx.today)
+    return `${date} is in the future; sales cannot be entered for a day that has not happened.`
+  if (book.activatedDate && isRealDate(book.activatedDate) && date < book.activatedDate)
+    return `${date} is before book ${bookKey(book)} was activated (${book.activatedDate}); it was not on sale then.`
+  const latest = (ctx.history ?? []).filter((e) => bookKey(e) === bookKey(book))
+    .map((e) => e.date).sort().at(-1)
+  if (latest && date < latest)
+    return `${date} is before book ${bookKey(book)}'s latest sale record (${latest}); ` +
+      'a sale cannot be backdated past a day already recorded for that book.'
+  return null
+}
+
+function activeBook(books: Book[], games: Game[], key: string, date: string, ctx: SaleDateContext = {}):
   { book: Book; game: Game; last: number } | { errors: string[] } {
   if (!isRealDate(date)) return { errors: ['Pick a real date before counting.'] }
   const book = books.find((b) => bookKey(b) === key)
   if (!book) return { errors: [`Unknown book ${key}.`] }
   if (book.status !== 'active')
     return { errors: [`Book ${key} is not active (${book.status}); only active books sell.`] }
+  const dateError = entryDateError(book, date, ctx)
+  if (dateError) return { errors: [dateError] }
   const game = findGame(games, book.gameNumber)
   if (!game) return { errors: [`Game ${book.gameNumber} no longer exists.`] }
   return { book, game, last: book.currentTicket ?? book.receivedTicket }
@@ -47,9 +70,10 @@ function upsert(entries: SaleEntry[], entry: SaleEntry): Result {
 }
 
 function apply(books: Book[], games: Game[], entries: SaleEntry[],
-  gameNumber: string, serial: string, ticket: number, date: string, sessionId: string): Result {
+  gameNumber: string, serial: string, ticket: number, date: string, sessionId: string,
+  ctx: SaleDateContext = {}): Result {
   const key = `${gameNumber}-${serial}`
-  const found = activeBook(books, games, key, date)
+  const found = activeBook(books, games, key, date, ctx)
   if ('errors' in found) return found
   const { game, last } = found
   if (ticket < last)
@@ -67,8 +91,8 @@ function apply(books: Book[], games: Game[], entries: SaleEntry[],
  * book itself only completes, and its slot only frees, on Submit.
  */
 export function markCompleted(books: Book[], games: Game[], entries: SaleEntry[],
-  key: string, date: string, sessionId = 'session'): Result {
-  const found = activeBook(books, games, key, date)
+  key: string, date: string, sessionId = 'session', ctx: SaleDateContext = {}): Result {
+  const found = activeBook(books, games, key, date, ctx)
   if ('errors' in found) return found
   const { book, game, last } = found
   if (last >= game.ticketsPerBook)
@@ -82,20 +106,20 @@ export function markCompleted(books: Book[], games: Game[], entries: SaleEntry[]
 }
 
 export function scanSale(books: Book[], games: Game[], entries: SaleEntry[],
-  barcodeText: string, date: string, sessionId = 'session'): Result {
+  barcodeText: string, date: string, sessionId = 'session', ctx: SaleDateContext = {}): Result {
   const code = parseBarcode(barcodeText)
   if (!code) return { errors: ['Not a valid barcode (expected game-serial-ticket).'] }
-  return apply(books, games, entries, code.gameNumber, code.serial, code.ticket, date, sessionId)
+  return apply(books, games, entries, code.gameNumber, code.serial, code.ticket, date, sessionId, ctx)
 }
 
 /** Find/manual fallback when a barcode will not read. */
 export function recordSale(books: Book[], games: Game[], entries: SaleEntry[],
-  key: string, ticketText: string, date: string, sessionId = 'session'): Result {
+  key: string, ticketText: string, date: string, sessionId = 'session', ctx: SaleDateContext = {}): Result {
   const book = books.find((b) => bookKey(b) === key)
   if (!book) return { errors: [`Unknown book ${key || '(none chosen)'}.`] }
   if (!/^\d{1,3}$/.test(ticketText.trim()))
     return { errors: ['Current ticket must be a whole number.'] }
-  return apply(books, games, entries, book.gameNumber, book.serial, Number(ticketText.trim()), date, sessionId)
+  return apply(books, games, entries, book.gameNumber, book.serial, Number(ticketText.trim()), date, sessionId, ctx)
 }
 
 export function sessionTotal(entries: SaleEntry[]): { tickets: number; cents: number } {
@@ -153,12 +177,7 @@ export function loadSales(storage: StorageLike): SaleEntry[] {
   return entries
 }
 
-function backup(storage: StorageLike, raw: string, key = STORAGE_KEY): void {
-  try {
-    if (storage.getItem(key + '.backup') === null)
-      storage.setItem(key + '.backup', raw)
-  } catch { /* storage unavailable */ }
-}
+function backup(storage: StorageLike, raw: string, key = STORAGE_KEY): void { backupRaw(storage, key, raw) }
 
 export function saveSales(storage: StorageLike, entries: SaleEntry[]): boolean {
   try { storage.setItem(STORAGE_KEY, JSON.stringify(entries)); return true } catch { return false }
@@ -172,7 +191,7 @@ export function appendSales(existing: SaleEntry[], entries: SaleEntry[]): SaleEn
   return [...existing, ...fresh]
 }
 
-function sameEntry(a: SaleEntry, b: SaleEntry): boolean {
+export function sameEntry(a: SaleEntry, b: SaleEntry): boolean {
   return a.id === b.id && (a.kind ?? 'scan') === (b.kind ?? 'scan') &&
     a.date === b.date && bookKey(a) === bookKey(b) &&
     a.lastTicket === b.lastTicket && a.currentTicket === b.currentTicket &&

@@ -63,7 +63,7 @@ customer or store data.
     A session submit is not a day close and does not lock anything; the
     hard "cannot close unresolved" gate is story 6.
 
-- [ ] **Story 6: Day close**
+- [x] **Story 6: Day close**
   - Enter online sales, online cancels, online payouts, instant payouts.
   - Day cannot close with active books unresolved that day across sessions
     (moved here from story 5, Dec 19, 2026): every book that must be

@@ -105,3 +105,11 @@
 - **Gates:** typecheck, lint PASS; **79/79 tests**; coverage **95.21%** (93.19 -> 95.21); E2E **5/5**. `npm audit` 403 policy_denied in VM, gate untouched, dependency risk unverified until CI/Sid's PC.
 - **Open question remains:** register total session-only vs whole-day; left session-only, Sid to confirm.
 - **Lesson:** acknowledgement must be checked against fresh data, or it is theatre.
+
+## Story 6: Day close — Dec 19, 2026
+
+- **Tests first:** 22 RED + E2E RED. Hard gate: active unresolved that day blocks (zero-sale resolves, older/future records do not, activated-after excluded so yesterday stays closable, draft that day blocks). Instant derived; net = instant + online sales - cancels - online payouts - instant payouts, cents. Warnings require distinct confirm. Locked; sales into closed day blocked entry+submit.
+- **Review:** fresh subagents, ported ECC skills not agents. Code 3 HIGH, security 2 HIGH. Fixed: close/confirm bound to displayed snapshot (fresh changes abort+refresh), completed-after-D explicit warning (no final sale = damaged block), sale dates validated (activation/future/latest history), corruption fail-closed for closes/books/sales/draft, channel warnings, amount reset, history overlap/unknown block, caps, activation blocked on closed today. Multi-tab simultaneous atomicity deferred, sequential covered.
+- **Gates:** **122/122**, coverage **95.9%** (95.21 -> 95.9), E2E **6/6**, typecheck/lint PASS. npm audit 403 VM, gate untouched.
+- **Open questions for Sid:** (1) online sales on terminal report gross or already net of cancels? Formula subtracts cancels; if report is net, double-subtract. (2) register total session-only vs whole-day, still session-only.
+- **Lesson:** a lock must fail closed; corrupt data silently unlocking a day is worse than blocking.

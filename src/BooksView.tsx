@@ -3,6 +3,7 @@ import {
   activateBook, addBook, bookKey, findGame, loadBooks, localToday, locationLabel,
   saveBooks, type Book, type LocationKind,
 } from './books'
+import { isClosed, loadCloses } from './close'
 import { loadGames } from './games'
 
 export default function BooksView() {
@@ -44,6 +45,13 @@ export default function BooksView() {
   function activate(e: React.FormEvent) {
     e.preventDefault()
     const current = loadBooks(localStorage)
+    // A book put on sale today could never be counted into a locked today.
+    if (isClosed(loadCloses(localStorage), localToday())) {
+      setBooks(current)
+      setErrors([`${localToday()} is closed and locked, so no book can be put on sale today. ` +
+        'Activate it tomorrow.'])
+      return
+    }
     const result = activateBook(current, activateKey, kind, slot, localToday())
     if ('errors' in result) {
       setBooks(current)

@@ -26,12 +26,21 @@ const SAMPLE_GAMES: Game[] = [
   { number: '90003', name: 'Sample Gold Rush', priceCents: 2000, ticketsPerBook: 20 },
 ]
 
-/** Parse dollars text ("5", "5.00") to integer cents; null if invalid. */
-export function parsePriceToCents(text: string): number | null {
+/**
+ * Parse dollars text ("5", "5.00", "0") to integer cents; null if negative,
+ * malformed, or more than 2 decimals. The one money parser in the app.
+ */
+export function parseAmountToCents(text: string): number | null {
   const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(text.trim())
   if (!m) return null
   const cents = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || 0)
-  return cents > 0 && Number.isSafeInteger(cents) ? cents : null
+  return Number.isSafeInteger(cents) ? cents : null
+}
+
+/** A price is an amount that must be positive. */
+export function parsePriceToCents(text: string): number | null {
+  const cents = parseAmountToCents(text)
+  return cents !== null && cents > 0 ? cents : null
 }
 
 /** Digits-only game number with printed leading zeros dropped (01975 -> 1975). */
@@ -120,14 +129,18 @@ export function loadGames(storage: StorageLike): Game[] {
 }
 
 // Preserve unparseable/dropped data before any later save can overwrite it.
-function backup(storage: StorageLike, raw: string): void {
+// The first damaged raw stays in `.backup`; a later, different one is not
+// suppressed but kept in `.backup.latest` (first and latest both survive).
+export function backupRaw(storage: StorageLike, key: string, raw: string): void {
   try {
-    if (storage.getItem(STORAGE_KEY + '.backup') === null)
-      storage.setItem(STORAGE_KEY + '.backup', raw)
+    const first = storage.getItem(key + '.backup')
+    if (first === null) storage.setItem(key + '.backup', raw)
+    else if (first !== raw) storage.setItem(key + '.backup.latest', raw)
   } catch {
     /* storage unavailable; nothing else can be done */
   }
 }
+function backup(storage: StorageLike, raw: string): void { backupRaw(storage, STORAGE_KEY, raw) }
 
 export function saveGames(storage: StorageLike, games: Game[]): boolean {
   try {

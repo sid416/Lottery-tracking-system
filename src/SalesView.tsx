@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { bookKey, findGame, loadBooks, localToday, locationLabel, saveBooks, type Book } from './books'
+import { damagedDataError, isClosed, loadCloses } from './close'
 import { formatCents, loadGames } from './games'
 import {
-  appendSales, commitSales, historyConflict, loadDraft, loadSales, markCompleted, recordSale, saveDraft, saveSales, scanSale,
+  appendSales, commitSales, entryDateError, historyConflict, loadDraft, loadSales, markCompleted,
+  recordSale, saveDraft, saveSales, scanSale,
   sessionTotal,
   unscannedBooks, type SaleEntry,
 } from './sales'
@@ -16,20 +18,43 @@ export default function SalesView() {
   const [entries, setEntries] = useState<SaleEntry[]>(draft?.entries ?? [])
   const [date, setDate] = useState(draft?.date ?? localToday())
   const [sessionId, setSessionId] = useState(() => draft?.sessionId ?? `s${Date.now()}-${Math.random()}`)
+  // Checked before the draft effect can run: damaged raw data is never
+  // overwritten by this screen, and money entry/submit fail closed on it.
+  const [damaged] = useState(() => damagedDataError(localStorage))
 
   // An unsubmitted count survives view switches and reloads.
   useEffect(() => {
-    saveDraft(localStorage, entries.length ? { date, sessionId, entries } : null)
-  }, [date, sessionId, entries])
+    if (!damaged) saveDraft(localStorage, entries.length ? { date, sessionId, entries } : null)
+  }, [date, sessionId, entries, damaged])
   const [barcode, setBarcode] = useState('')
-  const [errors, setErrors] = useState<string[]>([])
+  const [errors, setErrors] = useState<string[]>(damaged ? [damaged] : [])
   const [notice, setNotice] = useState('')
   const [manualKey, setManualKey] = useState('')
   const [manualTicket, setManualTicket] = useState('')
   const [reminderTickets, setReminderTickets] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // A closed day is locked (story 6): checked from fresh storage at entry
+  // time and again at Submit, so a draft restored after another tab closed
+  // the day cannot commit money into it.
+  function locked(): boolean {
+    const bad = damaged ?? damagedDataError(localStorage)
+    if (bad) {
+      setNotice('')
+      setErrors([bad])
+      return true
+    }
+    if (!isClosed(loadCloses(localStorage), date)) return false
+    setNotice('')
+    setErrors([`${date} is closed and locked. Sales can no longer be entered into this day.`])
+    return true
+  }
+
+  // Fresh history + today for the sale-date rules at entry time.
+  const dateCtx = () => ({ today: localToday(), history: loadSales(localStorage) })
+
   function accept(result: ReturnType<typeof scanSale>) {
+    if (locked()) return
     if ('errors' in result) {
       setErrors(result.errors)
       setNotice('')
@@ -50,6 +75,7 @@ export default function SalesView() {
   }
 
   function submit() {
+    if (locked()) return
     if (!entries.length) {
       setErrors(['Nothing to submit — scan at least one book first.'])
       return
@@ -97,6 +123,16 @@ export default function SalesView() {
       return
     }
     const history = loadSales(localStorage)
+    // Date rules again from fresh books/history: a restored or stale draft
+    // cannot commit a future, pre-activation, or backdated sale.
+    for (const e of entries) {
+      const b = current.find((x) => bookKey(x) === bookKey(e))
+      const dateError = b && entryDateError(b, e.date, { today: localToday(), history })
+      if (dateError) {
+        abort(`${dateError} Nothing was submitted.`)
+        return
+      }
+    }
     const conflict = historyConflict(history, entries)
     if (conflict) {
       abort(conflict)
@@ -131,7 +167,7 @@ export default function SalesView() {
         <input type="date" value={date} disabled={entries.length > 0}
           onChange={(e) => setDate(e.target.value)} />
       </label>
-      <form onSubmit={(e) => { e.preventDefault(); accept(scanSale(books, games, entries, barcode, date, sessionId)) }} noValidate>
+      <form onSubmit={(e) => { e.preventDefault(); accept(scanSale(books, games, entries, barcode, date, sessionId, dateCtx())) }} noValidate>
         <label>
           Ticket barcode
           <input value={barcode} autoFocus ref={inputRef} maxLength={24}
@@ -139,7 +175,7 @@ export default function SalesView() {
         </label>
         <button type="submit">Scan</button>
       </form>
-      <form onSubmit={(e) => { e.preventDefault(); accept(recordSale(books, games, entries, manualKey, manualTicket, date, sessionId)) }} noValidate>
+      <form onSubmit={(e) => { e.preventDefault(); accept(recordSale(books, games, entries, manualKey, manualTicket, date, sessionId, dateCtx())) }} noValidate>
         <label>
           Find book
           <select value={manualKey} onChange={(e) => setManualKey(e.target.value)}>
@@ -215,7 +251,7 @@ export default function SalesView() {
                 <span>{bookKey(b)} · {findGame(games, b.gameNumber)?.name ?? '?'} ·{' '}
                   {locationLabel(b.location)} · last {pad(b.currentTicket ?? b.receivedTicket)}</span>
                 <form onSubmit={(e) => { e.preventDefault()
-                  accept(recordSale(books, games, entries, bookKey(b), reminderTickets[bookKey(b)] ?? '', date, sessionId)) }} noValidate>
+                  accept(recordSale(books, games, entries, bookKey(b), reminderTickets[bookKey(b)] ?? '', date, sessionId, dateCtx())) }} noValidate>
                   <label>
                     Ticket # for {b.serial} · {bookKey(b)}
                     <input value={reminderTickets[bookKey(b)] ?? ''} maxLength={3}
@@ -224,7 +260,7 @@ export default function SalesView() {
                   <button type="submit">Count {b.serial} · {bookKey(b)}</button>
                 </form>
                 <button type="button"
-                  onClick={() => accept(markCompleted(books, games, entries, bookKey(b), date, sessionId))}>
+                  onClick={() => accept(markCompleted(books, games, entries, bookKey(b), date, sessionId, dateCtx()))}>
                   Mark completed {b.serial} · {bookKey(b)}
                 </button>
               </li>

@@ -1,7 +1,7 @@
 // Book domain + localStorage repository. A book is identified by normalized
 // game number + 6-digit serial; tickets are zero-based (000-059 on a
 // 60-ticket book), so a scan number equals tickets sold so far.
-import { normalizeGameNumber, type Game, type StorageLike } from './games'
+import { backupRaw, normalizeGameNumber, type Game, type StorageLike } from './games'
 
 export type BookStatus = 'inventory' | 'active' | 'completed'
 
@@ -160,14 +160,7 @@ export function loadBooks(storage: StorageLike): Book[] {
   return books
 }
 
-function backup(storage: StorageLike, raw: string): void {
-  try {
-    if (storage.getItem(STORAGE_KEY + '.backup') === null)
-      storage.setItem(STORAGE_KEY + '.backup', raw)
-  } catch {
-    /* storage unavailable; nothing else can be done */
-  }
-}
+function backup(storage: StorageLike, raw: string): void { backupRaw(storage, STORAGE_KEY, raw) }
 
 export function saveBooks(storage: StorageLike, books: Book[]): boolean {
   try {
