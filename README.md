@@ -1,4 +1,4 @@
-# Lottery-tracking-system# storeops
+# storeops
 
 A lottery store operations tracker: game info, book inventory and
 activation, daily sales entry by scanning books, day close with online

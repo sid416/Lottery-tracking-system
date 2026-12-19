@@ -1,0 +1,68 @@
+# Backlog — storeops
+
+One story per iteration. Top unchecked story first. Acceptance criteria (AC)
+are the contract tests are written from. Sample data only, never real
+customer or store data.
+
+- [ ] **Story 1: Game info** — add/edit games manually.
+  - Add game: number (unique, required), name (required), price > 0,
+    tickets per book a positive integer.
+  - Duplicate game number rejected with a visible error; no record added.
+  - Invalid inputs (empty name, price 0/negative/malformed, non-integer or
+    non-positive tickets) rejected with visible errors; nothing saved.
+  - Edit an existing game; number uniqueness still enforced against other games.
+  - List shows all games sorted by number; persists across reload (localStorage).
+  - Money is integer cents internally, never float dollars.
+
+- [ ] **Story 2: Add books** — scan/type a book barcode into inventory.
+  - Accept NJ-style barcode `game-book-ticket` (e.g. `01975-100001-035`),
+    typed or scanned (scanner = keyboard + Enter).
+  - Book lands in inventory with game, book number, received date, status.
+  - Unknown game number rejected with error; duplicate book rejected.
+  - Malformed barcode rejected with error; nothing saved.
+
+- [ ] **Story 3: Activate books** — put an inventory book on sale.
+  - Choose an inventory book and a location: counter bin, black machine,
+    or green machine (with slot/bin number).
+  - Only inventory books can be activated; occupied location rejected.
+  - Activation records date and starting ticket.
+
+- [ ] **Story 4: Daily sales entry** — scan each active book's current ticket.
+  - **OPEN QUESTION (do not guess; Sid must answer before this story starts):
+    do ticket numbers count up or down as tickets sell, and does the scan
+    read the next ticket to sell or the last one sold?**
+  - Yesterday's ending number is today's beginning number, automatically.
+  - Tickets sold and dollars (integer cents) computed per book and in total.
+  - Impossible movement (negative sales, more than the book holds) flagged,
+    not silently accepted.
+
+- [ ] **Story 5: Unscanned reminder**
+  - After counting, list active books not scanned today.
+  - From the list: scan the book, or mark it completed.
+  - Day cannot close with unscanned books unresolved.
+
+- [ ] **Story 6: Day close**
+  - Enter online sales, online cancels, online payouts, instant payouts.
+  - Daily net computed in integer cents; day locks after close.
+  - Negative or malformed amounts rejected.
+
+- [ ] **Story 7: Book sale**
+  - Sell a whole book in one action; remaining tickets x price recorded.
+  - Book leaves its location and is marked completed via book sale.
+
+- [ ] **Story 8: Reports**
+  - Daily and weekly sales by game, payouts, and inventory on hand.
+  - Totals reconcile with day-close records; printable/CSV export.
+
+- [ ] **Story 9: Undo completed / expire books**
+  - Undo a completed book back to active/inventory with an audit note.
+  - Expire books of an ended game; expired books cannot be activated or sold.
+
+- [ ] **Story 10: Slot board + swap recommender**
+  - Board of 52 machine slots (black 24, green 28) plus counter.
+  - Exposure model on recorded sales; least-moves swaps only above a stated
+    threshold, with a full changelog and stated assumptions.
+
+- [ ] **Story 11: Configuration and account details**
+  - Store settings (name, locations, thresholds) persisted and validated.
+  - No real account credentials stored in the app.
