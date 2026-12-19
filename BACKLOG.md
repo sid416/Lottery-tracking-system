@@ -14,7 +14,7 @@ customer or store data.
   - List shows all games sorted by number; persists across reload (localStorage).
   - Money is integer cents internally, never float dollars.
 
-- [ ] **Story 2: Add books** — scan/type a book barcode into inventory.
+- [x] **Story 2: Add books** — scan/type a book barcode into inventory.
   - Accept NJ-style barcode `game-book-ticket` (e.g. `01975-100001-035`),
     typed or scanned (scanner = keyboard + Enter).
   - Book lands in inventory with game, book number, received date, status.
@@ -78,7 +78,9 @@ customer or store data.
   - No real account credentials stored in the app.
 
 - [ ] **Follow-ups from story 1 review**
-  - Before story 2: decide digits-only game numbers and sane caps
-    (name/number length, price, tickets per book).
+  - Done in story 2: digits-only game numbers, leading-zero normalization,
+    sane caps, renumber/shrink blocked when books reference a game.
+  - Surface "N stored records couldn't be read" in the UI (review M1).
+  - Shift details and settled-books view (from workflow notes; drop amount
+    and other payouts removed by Sid, Dec 19, 2026 — he does not use them).
   - Delete/archive a game (seeded samples currently permanent).
-  - Revisit game renumbering once books reference game numbers.

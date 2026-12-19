@@ -34,23 +34,35 @@ export function parsePriceToCents(text: string): number | null {
   return cents > 0 && Number.isSafeInteger(cents) ? cents : null
 }
 
+/** Digits-only game number with printed leading zeros dropped (01975 -> 1975). */
+export function normalizeGameNumber(text: string): string | null {
+  const t = text.trim()
+  if (!/^\d+$/.test(t)) return null
+  return t.replace(/^0+(?=\d)/, '')
+}
+
 export function validateGame(
   input: GameInput,
   existing: Game[],
   editingNumber?: string,
 ): { game: Game } | { errors: string[] } {
   const errors: string[] = []
-  const number = input.number.trim()
+  const rawNumber = input.number.trim()
+  const number = normalizeGameNumber(rawNumber) ?? ''
   const name = input.name.trim()
-  if (!number) errors.push('Game number is required.')
+  if (!rawNumber) errors.push('Game number is required.')
+  else if (!number) errors.push('Game number must be digits only.')
+  else if (rawNumber.length > 10) errors.push('Game number is too long.')
   if (!name) errors.push('Name is required.')
-  if (number && existing.some((g) => g.number === number && g.number !== editingNumber))
+  if (name.length > 80) errors.push('Name is too long.')
+  if (number && existing.some((g) => normalizeGameNumber(g.number) === number && g.number !== editingNumber))
     errors.push(`Game ${number} already exists.`)
   const priceCents = parsePriceToCents(input.price)
   if (priceCents === null) errors.push('Price must be a positive amount like 5 or 5.00.')
+  if (priceCents !== null && priceCents > 100_000) errors.push('Price is implausibly large.')
   const ticketsText = input.ticketsPerBook.trim()
   const ticketsPerBook = /^\d+$/.test(ticketsText) ? Number(ticketsText) : NaN
-  if (!Number.isSafeInteger(ticketsPerBook) || ticketsPerBook <= 0)
+  if (!Number.isSafeInteger(ticketsPerBook) || ticketsPerBook <= 0 || ticketsPerBook > 1000)
     errors.push('Tickets per book must be a positive whole number.')
   if (errors.length || priceCents === null) return { errors }
   return { game: { number, name, priceCents, ticketsPerBook } }
@@ -64,10 +76,10 @@ function isGame(v: unknown): v is Game {
   if (typeof v !== 'object' || v === null) return false
   const g = v as Record<string, unknown>
   return (
-    typeof g.number === 'string' && g.number.trim().length > 0 &&
-    typeof g.name === 'string' && g.name.trim().length > 0 &&
-    Number.isSafeInteger(g.priceCents) && (g.priceCents as number) > 0 &&
-    Number.isSafeInteger(g.ticketsPerBook) && (g.ticketsPerBook as number) > 0
+    typeof g.number === 'string' && normalizeGameNumber(g.number) !== null && g.number.trim().length <= 10 &&
+    typeof g.name === 'string' && g.name.trim().length > 0 && g.name.trim().length <= 80 &&
+    Number.isSafeInteger(g.priceCents) && (g.priceCents as number) > 0 && (g.priceCents as number) <= 100_000 &&
+    Number.isSafeInteger(g.ticketsPerBook) && (g.ticketsPerBook as number) > 0 && (g.ticketsPerBook as number) <= 1000
   )
 }
 
@@ -97,7 +109,7 @@ export function loadGames(storage: StorageLike): Game[] {
   const games: Game[] = []
   for (const v of parsed) {
     if (!isGame(v)) continue
-    const g = { number: v.number.trim(), name: v.name.trim(),
+    const g = { number: normalizeGameNumber(v.number) as string, name: v.name.trim(),
       priceCents: v.priceCents, ticketsPerBook: v.ticketsPerBook }
     if (seen.has(g.number)) continue
     seen.add(g.number)
@@ -110,7 +122,8 @@ export function loadGames(storage: StorageLike): Game[] {
 // Preserve unparseable/dropped data before any later save can overwrite it.
 function backup(storage: StorageLike, raw: string): void {
   try {
-    storage.setItem(STORAGE_KEY + '.backup', raw)
+    if (storage.getItem(STORAGE_KEY + '.backup') === null)
+      storage.setItem(STORAGE_KEY + '.backup', raw)
   } catch {
     /* storage unavailable; nothing else can be done */
   }

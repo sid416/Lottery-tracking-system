@@ -2,7 +2,7 @@
 Workflows/fields only. No real inventory, serials, or sales data in this repo; sample data only.
 
 ## Main menu structure
-Sales Activity: Sales Entry, Book Sale, Drop Amount, Other Payouts.
+Sales Activity: Sales Entry, Book Sale. (Drop Amount and Other Payouts exist in JMSC; Sid does not use them — removed from this app Dec 19, 2026.)
 Game Information: Game Info, Add/Activate Books, User Info, Company Info.
 Settled Books, Reports, Configuration, Expire Game / Undo Complete Book, Account Details, Help.
 Keyboard-first: every action has an F-key. Our web version: keyboard shortcuts + scanner input focus are first-class.
@@ -25,14 +25,13 @@ Active list shows total active books count and each book's current ticket.
 ## Sales Entry screen
 Date picker; single Ticket No. scan box at top; table of open books:
 GAME#, NAME, $VALUE, SERIAL#, LAST# (full previous barcode), CURRENT#, SOLD#.
-Footer: Open Books count, Instant Sale $ and count, Other Payout,
-Expected Drop, Total Drops, Drop Amount (cash drops to safe), Shift Details,
-Evaluate Entries (the unscanned check), Submit.
-Implications: shifts exist (not only day end); drop/cash reconciliation is its own workflow;
+Footer: Open Books count, Instant Sale $ and count, Shift Details,
+Evaluate Entries (the unscanned check), Submit. (JMSC drop/other-payout
+footer fields omitted: Sid does not use them.)
+Implications: shifts exist (not only day end);
 Evaluate Entries = unscanned reminder step before Submit.
 
 ## Backlog additions to propose
-- Drop amount / cash reconciliation (expected vs actual drops)
 - Shift details (per-shift sales entry)
 - Settled books view
 - User info / company info (with configuration story)

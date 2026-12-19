@@ -1,125 +1,41 @@
-import { useState } from 'react'
-import {
-  formatCents,
-  loadGames,
-  saveGames,
-  sortedGames,
-  validateGame,
-  type Game,
-  type GameInput,
-} from './games'
+import { useEffect, useState } from 'react'
+import BooksView from './BooksView'
+import GamesView from './GamesView'
 
-const EMPTY: GameInput = { number: '', name: '', price: '', ticketsPerBook: '' }
+const VIEWS = [
+  { id: 'games', label: 'Games' },
+  { id: 'books', label: 'Books' },
+] as const
+type ViewId = (typeof VIEWS)[number]['id']
 
 export default function App() {
-  const [games, setGames] = useState<Game[]>(() => loadGames(localStorage))
-  const [form, setForm] = useState<GameInput>(EMPTY)
-  const [editing, setEditing] = useState<string | undefined>()
-  const [errors, setErrors] = useState<string[]>([])
+  const [view, setView] = useState<ViewId>('games')
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    // Re-read storage so a second tab's games are not silently overwritten.
-    const current = loadGames(localStorage)
-    if (editing && !current.some((g) => g.number === editing)) {
-      setGames(current)
-      setErrors(['That game no longer exists. List refreshed.'])
-      return
+  // Keyboard-first like the store system; Alt+number because F-keys are the browser's.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return
+      const target = VIEWS[Number(e.key) - 1]
+      if (target) {
+        e.preventDefault()
+        setView(target.id)
+      }
     }
-    const result = validateGame(form, current, editing)
-    if ('errors' in result) {
-      setErrors(result.errors)
-      return
-    }
-    const next = editing
-      ? current.map((g) => (g.number === editing ? result.game : g))
-      : [...current, result.game]
-    if (!saveGames(localStorage, next)) {
-      setErrors(['Could not save — storage unavailable or full.'])
-      return
-    }
-    setGames(next)
-    setForm(EMPTY)
-    setEditing(undefined)
-    setErrors([])
-  }
-
-  function startEdit(g: Game) {
-    setEditing(g.number)
-    setErrors([])
-    setForm({
-      number: g.number,
-      name: g.name,
-      price: formatCents(g.priceCents).slice(1),
-      ticketsPerBook: String(g.ticketsPerBook),
-    })
-  }
-
-  const field = (label: string, key: keyof GameInput) => (
-    <label>
-      {label}
-      <input
-        value={form[key]}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-      />
-    </label>
-  )
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
     <main>
-      <h1>storeops — Game info</h1>
-      <form onSubmit={submit} noValidate>
-        {field('Game number', 'number')}
-        {field('Name', 'name')}
-        {field('Price ($)', 'price')}
-        {field('Tickets per book', 'ticketsPerBook')}
-        {errors.length > 0 && (
-          <div role="alert">
-            {errors.map((err) => (
-              <p key={err}>{err}</p>
-            ))}
-          </div>
-        )}
-        <button type="submit">{editing ? 'Save game' : 'Add game'}</button>
-        {editing && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(undefined)
-              setForm(EMPTY)
-              setErrors([])
-            }}
-          >
-            Cancel
+      <h1>storeops</h1>
+      <nav>
+        {VIEWS.map((v, i) => (
+          <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setView(v.id)}>
+            {v.label} [Alt+{i + 1}]
           </button>
-        )}
-      </form>
-      <table>
-        <thead>
-          <tr>
-            <th>Number</th>
-            <th>Name</th>
-            <th>Price</th>
-            <th>Tickets/book</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {sortedGames(games).map((g) => (
-            <tr key={g.number}>
-              <td>{g.number}</td>
-              <td>{g.name}</td>
-              <td>{formatCents(g.priceCents)}</td>
-              <td>{g.ticketsPerBook}</td>
-              <td>
-                <button type="button" onClick={() => startEdit(g)}>
-                  Edit {g.number}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+        ))}
+      </nav>
+      {view === 'games' ? <GamesView /> : <BooksView />}
     </main>
   )
 }

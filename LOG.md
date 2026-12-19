@@ -31,3 +31,30 @@
   hit the same localStorage edges (multi-tab, corrupt data, quota) — fixing
   them in story 1 is cheaper than after sales data shares the pattern.
 
+
+## Story 2: Add books — Dec 19, 2026
+
+- **Sid's decision (Dec 19):** he does not use Other Payouts or Drop Amount;
+  both removed entirely — no drop/cash-reconciliation story, no drop footer
+  fields. Day close keeps online sales/cancels/online payouts/instant
+  payouts as he described. Workflow notes updated to match.
+- **ECC honesty:** fresh-subagent reviewers following the ported skills, not
+  ECC agents.
+- **Tests first:** unit/UI files and Playwright E2E confirmed RED (no books
+  module, no Books view). One new-test correction during build: a "malformed"
+  example was actually a valid 14-digit barcode; fixed to 15 digits. No
+  existing test touched.
+- **Review:** code 0 CRITICAL, 2 HIGH, 3 MEDIUM; security 0 CRITICAL/HIGH,
+  2 MEDIUM. Fixed: renumbering/shrinking a game with books blocked (HIGH),
+  legacy `01975`/`1975` games collapse to one normalized game on load with
+  caps applied (HIGH), stored books canonicalized/junk dropped, scan-after-
+  error selects text so the next scan overwrites, input refocused, games not
+  re-parsed per keystroke, backup slot never overwritten, Ctrl/Meta excluded
+  from shortcuts. Deferred: UI signal for unreadable stored records (backlog),
+  list pagination, multi-tab atomicity, unsaved-form-on-switch.
+- **Gates:** typecheck, lint PASS; **31/31 tests**; coverage lines **89.47%**
+  (baseline 87.09 -> 89.47); E2E **2/2**. `npm audit` still 403
+  `policy_denied` in this VM; check exits 1 only there, gate not edited.
+  Dependency risk unverified until CI/Sid's PC.
+- **Lesson:** normalization must happen at load, not only at input — legacy
+  spellings of the same game are a data-integrity bug, not a display bug.
